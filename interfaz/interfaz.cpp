@@ -22,6 +22,28 @@ constexpr int ALTO_CAMARA = 960;
 constexpr int ANCHO_CONFIG = 900;
 constexpr int ALTO_CONFIG = 300;
 
+// Realce solo para la ventana de la camara. La pista se ilumina en azul y el
+// fondo queda casi negro. Un unico LUT por canal aclara las sombras y, como el
+// canal azul se levanta menos que el verde/rojo, neutraliza el tinte sin lavar
+// la imagen. Cuesta ~1 ms por cuadro y no toca la imagen que va al detector.
+void realzarVistaAzul(cv::Mat& bgr) {
+    if (bgr.empty() || bgr.channels() != 3) return;
+
+    static const cv::Mat lutAzul = [] {
+        cv::Mat lut(1, 256, CV_8UC3);
+        for (int i = 0; i < 256; ++i) {
+            const double v = i / 255.0;
+            lut.at<cv::Vec3b>(0, i) = cv::Vec3b(
+                cv::saturate_cast<uchar>(std::pow(v, 0.75) * 255.0),  // B
+                cv::saturate_cast<uchar>(std::pow(v, 0.65) * 255.0),  // G
+                cv::saturate_cast<uchar>(std::pow(v, 0.65) * 255.0)); // R
+        }
+        return lut;
+    }();
+
+    cv::LUT(bgr, lutAzul, bgr);
+}
+
 #ifdef _WIN32
 struct InfoMonitor {
     cv::Rect rect;       // area completa del monitor (para el fullscreen)
@@ -327,6 +349,17 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
 
     lienzoCam_.setTo(cv::Scalar(18, 18, 22));
     cv::resize(frame, vistaCam_, cv::Size(anchoVista, altoVista));
+
+    // La correccion de luz azul del detector es estricta y casi nunca se
+    // activa con el tinte suave de la pista. Para la vista basta con que el
+    // azul domine ligeramente: el realce es inocuo y evita ver el fondo negro.
+    const cv::Scalar medias = cv::mean(vistaCam_);
+    const double azulB = medias[0], azulG = medias[1], azulR = medias[2];
+    const bool tinteAzul = (azulB > azulG) && (azulB > azulR) &&
+                           (azulB - (azulG + azulR) * 0.5 > 3.0);
+    const bool realceVista = estado.luzAzul || tinteAzul;
+    if (realceVista) realzarVistaAzul(vistaCam_);
+
     vistaCam_.copyTo(lienzoCam_(cv::Rect(dxVista, dyVista, anchoVista, altoVista)));
 
     const float sx = anchoVista / (float)frame.cols;
@@ -346,8 +379,6 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
                             "   (esperados: " +
                             (estado.esperados >= 0 ? std::to_string(estado.esperados) : "-") +
                             ")";
-    if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO || estado.luzAzul)
-        infoPinos += "   franjas: " + std::to_string(estado.franjasRojas);
     std::string infoTiro = "Ultimo tiro: " +
                            (estado.ultimoTiro >= 0
                                 ? std::to_string(estado.ultimoTiro) + " pinos caidos"
@@ -356,7 +387,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
                          std::to_string((int)(1000.0 / std::max(0.01, estado.msIA))) +
                          " FPS) | " + dispositivo;
     if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) infoIA += " | B/N ON (morfologia)";
-    else if (estado.luzAzul) infoIA += " | luz azul ON";
+    if (realceVista) infoIA += " | luz azul: vista realzada";
 
     cv::Rect franja(0, 0, ANCHO_CAMARA, 304);
     cv::Mat zona = lienzoCam_(franja);
@@ -375,13 +406,24 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
 
     bool escrito = false;
     if (estado.pausaMaquina) {
-        cv::putText(lienzoCam_, "Pausa: la maquina recoloca los pinos",
+        cv::putText(lienzoCam_, "Pausa de acomodo (14 s): la maquina recoloca los pinos",
                     cv::Point(xTexto, yTexto + 4 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
                     0.8, cv::Scalar(0, 200, 255), 2);
         escrito = true;
+    } else if (estado.cambioPendiente) {
+        cv::putText(lienzoCam_, "Cambio de tiro pendiente: esperando la barra",
+                    cv::Point(xTexto, yTexto + 4 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
+                    0.8, cv::Scalar(0, 160, 255), 2);
+        escrito = true;
+    } else if (estado.puntosRegistrados) {
+        cv::putText(lienzoCam_, "Puntos registrados: la barra confirma el cambio de tiro",
+                    cv::Point(xTexto, yTexto + 4 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
+                    0.8, cv::Scalar(0, 255, 120), 2);
+        escrito = true;
     } else if (estado.tiroEnCurso) {
-        // La barra es el unico cierre del tiro: cuenta lo que cayo desde el ultimo barrido
-        cv::putText(lienzoCam_, "Tiro en curso: esperando la barra para cerrar",
+        // Los puntos se registran solos al caer los pinos; la barra solo
+        // confirma el cambio de tiro.
+        cv::putText(lienzoCam_, "Tiro en curso: los puntos se registran al caer los pinos",
                     cv::Point(xTexto, yTexto + 4 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
                     0.8, cv::Scalar(255, 160, 0), 2);
         escrito = true;

@@ -118,7 +118,7 @@ std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int a
     // Con luz azul el contraste baja: umbrales algo mas permisivos
     // (la validacion temporal filtra los falsos positivos).
     const float umbrales[CLASES] = {
-        luzAzul ? 0.38f : UMBRAL_BOLA,
+        umbralBola_ > 0.0f ? umbralBola_ : (luzAzul ? 0.38f : UMBRAL_BOLA),
         luzAzul ? 0.32f : UMBRAL_BOLO,
         luzAzul ? 0.38f : UMBRAL_BARRA
     };

@@ -4,168 +4,362 @@
 
 #include <algorithm>
 
+namespace {
+
+int limitar(int valor, int minimo, int maximo) {
+    return std::max(minimo, std::min(valor, maximo));
+}
+
+} // namespace
+
 int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                                  int pinosRack, int pinosAhora, int64_t msUltimoPino,
-                                 int maxEnPie) {
+                                 int maxEnPie, bool pausaPinos) {
     if (pinosEnPie < 0) return -1;      // sin informacion de pinos
     if (maxEnPie < 0 || maxEnPie > 10) maxEnPie = 10;
+
+    // ------------------------------------------------------------------
+    // Reanudacion tras la pausa de acomodo. La maquina ya recoloco los
+    // pinos: se toma como base lo que el marcador espera en pie. Asi el
+    // tiro siguiente puede puntuar aunque el validador tarde 0.5 s en
+    // volver a confirmar el rack.
+    // ------------------------------------------------------------------
+    if (!pausaPinos && pausaPinos_) {
+        pausaPinos_ = false;
+        if (puntosRegistrados_) {
+            // La barra no se vio en toda la pausa. Los puntos ya estan
+            // registrados; el marcador conserva el cambio de tiro pendiente
+            // y lo confirmara al registrar el proximo tiro.
+            puntosRegistrados_ = false;
+            cambioConfirmado_ = false;
+            aviso("Pausa sin barra: cambio de tiro pendiente", ahoraMs);
+        }
+        pinosAntes_ = maxEnPie;
+        ultimoSinBarra_ = maxEnPie;
+        ultimoCambioSinBarraMs_ = ahoraMs;
+        ultimaCaidaMs_ = 0;
+        tiroEnCurso_ = false;
+        bolaVista_ = false;
+        bolaCuadros_ = 0;
+        ultimaBolaMs_ = 0;
+        ultimaBolaValidaMs_ = 0;
+        pendienteDesdeMs_ = 0;
+        conteoAlArmarValido_ = false;
+        if (!hayBarra) {
+            enBarrido_ = false;
+            cuadrosBarra_ = 0;
+            cambioConfirmado_ = false;
+        }
+    }
+    pausaPinos_ = pausaPinos;
 
     // ------------------------------------------------------------------
     // Conteo del rack y pinos que siguen en pie
     // ------------------------------------------------------------------
     int rack = (pinosRack >= 0) ? pinosRack : pinosEnPie;
-    rack = std::min(rack, maxEnPie);
+    rack = limitar(rack, 0, maxEnPie);
     int ahoraCuenta = (pinosAhora >= 0) ? pinosAhora : rack;
-    ahoraCuenta = std::min(ahoraCuenta, maxEnPie);
+    ahoraCuenta = limitar(ahoraCuenta, 0, maxEnPie);
 
-    // Ultimo conteo medido SIN barra: es la referencia fiable de lo que
-    // queda en pie justo antes de que la barredora tape los pinos.
-    // Mientras la barra esta bajada no se actualiza: cuando parpadea, la
-    // barra tapa los pinos, el detector deja de verlos y el conteo caeria
-    // a 0 aunque sigan de pie. Si los pinos se ven, el conteo si es fiable
-    // (una deteccion suelta de la barra no debe congelarlo).
-    const bool barraReciente = (ultimaBarraMs_ > 0) &&
-                               (ahoraMs - ultimaBarraMs_ <= MS_CONGELAR_CONTEO);
-    const bool pinosVisiblesAhora = (msUltimoPino >= 0) && (msUltimoPino <= MS_CAIDA);
-    if (!hayBarra && (!barraReciente || pinosVisiblesAhora)) {
-        if (ultimoSinBarra_ != ahoraCuenta) {
-            ultimoSinBarra_ = ahoraCuenta;
-            ultimoCambioSinBarraMs_ = ahoraMs;
+    if (!pausaPinos) {
+        // Ultimo conteo medido SIN barra: es la referencia fiable de lo que
+        // queda en pie justo antes de que la barredora tape los pinos.
+        // Mientras la barra esta bajada no se actualiza: cuando parpadea, la
+        // barra tapa los pinos, el detector deja de verlos y el conteo caeria
+        // a 0 aunque sigan de pie. Si los pinos se ven, el conteo si es fiable
+        // (una deteccion suelta de la barra no debe congelarlo).
+        const bool barraReciente = (ultimaBarraMs_ > 0) &&
+                                   (ahoraMs - ultimaBarraMs_ <= MS_CONGELAR_CONTEO);
+        const bool pinosVisiblesAhora = (msUltimoPino >= 0) &&
+                                        (msUltimoPino <= MS_CAIDA);
+        if (!hayBarra && (!barraReciente || pinosVisiblesAhora)) {
+            if (ultimoSinBarra_ != ahoraCuenta) {
+                // Solo una caida que llega despues de un rack estable indica
+                // un tiro. Al arrancar la maquina sube pinos (0 -> 10) y un
+                // parpadeo de validacion no debe fabricar un tiro.
+                if (ultimoSinBarra_ >= 0 && ahoraCuenta < ultimoSinBarra_ &&
+                    (ahoraMs - ultimoCambioSinBarraMs_) >= MS_RACK_ESTABLE) {
+                    ultimaCaidaMs_ = ahoraMs;
+                }
+                ultimoSinBarra_ = ahoraCuenta;
+                ultimoCambioSinBarraMs_ = ahoraMs;
+            }
+        }
+
+        // Rack en pie: el maximo visto desde el ultimo tiro. Tras registrar
+        // un tiro se ignora un momento el rack para no recontar los pinos que
+        // acaban de caer (siguen en la ventana de MS_RACK).
+        if (ahoraMs >= ignorarRackHastaMs_ && rack > pinosAntes_) pinosAntes_ = rack;
+
+        // Rack nuevo: el marcador espera los 10 pinos y la maquina los
+        // coloco. La IA a veces solo valida 7 (pinos quemados por la luz),
+        // asi que la base debe ser 10 o el primer tiro contaria de menos.
+        // Solo se hace con la escena estable y con la mayoria de los pinos
+        // a la vista, para no inventar un rack completo a mitad de partida.
+        const bool rackEstable =
+            (ahoraMs - ultimoCambioSinBarraMs_) >= MS_RACK_ESTABLE;
+        if (maxEnPie >= 10 && !tiroEnCurso_ && !puntosRegistrados_ && !hayBarra &&
+            rackEstable && pinosVisiblesAhora && rack >= 5) {
+            pinosAntes_ = 10;
+        }
+
+        // La bola se procesa tambien con la barra a la vista: hay
+        // instalaciones donde la barra queda aparcada delante de los pinos.
+        if (hayBola) {
+            // Un solo cuadro con "bola" no arma el tiro: los reflejos y la
+            // maquina dejan cajas sueltas de confianza muy baja. La bola real
+            // se mantiene varios cuadros; dos dentro de la ventana bastan.
+            if (bolaCuadros_ == 0 ||
+                (ahoraMs - ultimaBolaMs_) > MS_BOLA_CONTINUIDAD) {
+                bolaCuadros_ = 0;
+            }
+            ++bolaCuadros_;
+            ultimaBolaMs_ = ahoraMs;
+            if (bolaCuadros_ >= CUADROS_BOLA) ultimaBolaValidaMs_ = ahoraMs;
+
+            if (bolaCuadros_ >= CUADROS_BOLA && pinosAntes_ > 0 &&
+                !puntosRegistrados_) {
+                if (!tiroEnCurso_) {
+                    // Al armar el tiro se fija la base: en un rack nuevo son
+                    // 10 pinos; en el segundo tiro, lo que el marcador espera
+                    // como maximo y lo que se ve. Si el marcador esperaba mas
+                    // pinos de los que hay (un conteo anterior se paso), se
+                    // baja la base para no fabricar una caida inexistente.
+                    if (maxEnPie >= 10 && rack >= 5) {
+                        pinosAntes_ = 10;
+                    } else if (pinosVisiblesAhora && rack > 0) {
+                        pinosAntes_ = std::min(pinosAntes_, rack);
+                    } else if (ultimoSinBarra_ >= 0) {
+                        // Sin pinos a la vista, la ultima medida fiable es la
+                        // referencia (p. ej. 0 si ya no queda ninguno).
+                        pinosAntes_ = std::min(pinosAntes_, ultimoSinBarra_);
+                    }
+                    conteoAlArmarValido_ = pinosVisiblesAhora;
+                    conteoAlArmar_ = ahoraCuenta;
+                    // La caida se mide desde que aparece la bola: el hueco
+                    // que ya existia entre la base y el conteo no es un tiro.
+                    ultimoCambioSinBarraMs_ = ahoraMs;
+                }
+                bolaVista_ = true;
+                tiroEnCurso_ = true;
+            }
+        }
+        // La bola caduca: una deteccion vieja no puede seguir armando el tiro.
+        if (bolaVista_ && (ahoraMs - ultimaBolaMs_) > MS_BOLA_VIGENTE) {
+            bolaVista_ = false;
+            tiroEnCurso_ = false;
+        }
+
+        // ------------------------------------------------------------------
+        // Puntos al caer los pinos. La bola armo el tiro y el conteo bajo de
+        // forma sostenida: se registra en ese instante, sin esperar la barra.
+        // ------------------------------------------------------------------
+        if (!puntosRegistrados_ && !hayBarra && tiroEnCurso_ && pinosAntes_ > 0 &&
+            ahoraCuenta < pinosAntes_ &&
+            (!conteoAlArmarValido_ || ahoraCuenta < conteoAlArmar_) &&
+            (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_CAIDA) {
+            const int caidos = pinosAntes_ - ahoraCuenta;
+            return registrarCaidos(caidos, ahoraCuenta, ahoraMs);
         }
     }
 
-    // Rack en pie: el maximo visto desde el ultimo barrido. Tras registrar
-    // un tiro se ignora un momento el rack para no recontar los pinos que
-    // acaban de caer (siguen en la ventana de MS_RACK).
-    if (ahoraMs >= ignorarRackHastaMs_ && rack > pinosAntes_) pinosAntes_ = rack;
-
-    // La bola se procesa tambien con la barra a la vista: hay
-    // instalaciones donde la barra queda aparcada delante de los pinos.
-    if (hayBola) {
-        if (pinosAntes_ > 0) {
-            bolaVista_ = true;
-            tiroEnCurso_ = true;
-        }
-        ultimaBolaMs_ = ahoraMs;
-    }
-    const bool bolaPasada = bolaVista_ && (ahoraMs - ultimaBolaMs_ >= MS_POST_BOLA);
-
+    // ------------------------------------------------------------------
+    // Barra barredora: solo confirma que el tiro termino. Se procesa
+    // tambien durante la pausa de acomodo, para no perder el cambio de
+    // turno si la barra baja mientras la maquina recoloca.
+    // ------------------------------------------------------------------
     if (hayBarra && !barraPresente_) barraApareceMs_ = ahoraMs;
     barraPresente_ = hayBarra;
 
-    // Rearme del cierre: la barra se fue, pusieron un rack nuevo o paso
-    // demasiado tiempo. Asi una barra detectada de forma permanente no
-    // bloquea los tiros siguientes.
-    if (enBarrido_) {
-        const bool barraFuera = !hayBarra && (ahoraMs - ultimaBarraMs_ > MS_FIN_BARRIDO);
-        const bool rackNuevo = (rack >= countAlRegistrar_ + 2) &&
-                               (ahoraMs - registroMs_ >= MS_REARME_RACK);
-        const bool timeout = (ahoraMs - registroMs_) >= MS_MAX_BARRIDO;
-        if (barraFuera || rackNuevo || timeout) {
-            enBarrido_ = false;
-            cuadrosBarra_ = 0;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // La barra barredora confirma que el tiro termino. Se toma una foto
-    // del rack y de lo que queda; el cierre se resuelve aunque la barra
-    // desaparezca antes (antes solo se cerraba con la barra a la vista).
-    // ------------------------------------------------------------------
     if (hayBarra) {
         ultimaBarraMs_ = ahoraMs;
-        if (!enBarrido_ && !pendiente_) {
+
+        // Si la barra se queda a la vista mucho tiempo, se rearma el cierre
+        // para no bloquear los tiros siguientes.
+        if (enBarrido_ && registroMs_ > 0 &&
+            (ahoraMs - registroMs_) >= MS_MAX_BARRIDO) {
+            enBarrido_ = false;
+            cambioConfirmado_ = false;
+            cuadrosBarra_ = 0;
+        }
+
+        if (!enBarrido_ && !cambioConfirmado_) {
             if (cuadrosBarra_ == 0 || (ahoraMs - primeraBarraMs_) > MS_VENTANA_BARRA) {
                 primeraBarraMs_ = ahoraMs;
                 cuadrosBarra_ = 0;
             }
+            ++cuadrosBarra_;
+
             // En la pista real la barra a veces solo se detecta en cuadros
-            // sueltos al bajar. Si los pinos ya no se ven y la cuenta lleva
-            // quieta, un solo cuadro es evidencia suficiente de barrido.
-            // msUltimoPino ya es una duracion (ms desde la ultima vista).
+            // sueltos. Si los puntos ya estan registrados, o la bola armo el
+            // tiro y los pinos no se ven, un solo cuadro es suficiente.
             const bool sinPinosVisibles = (msUltimoPino >= 0) &&
                                           (msUltimoPino > MS_CAIDA);
             const bool cuentaQuieta =
                 (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_CAIDA;
             const bool cierreRapido =
-                tiroEnCurso_ && sinPinosVisibles && cuentaQuieta;
+                (tiroEnCurso_ || puntosRegistrados_) &&
+                (sinPinosVisibles || pausaPinos_) && cuentaQuieta;
             const int necesarios = cierreRapido ? 1 : CUADROS_BARRA;
-            if (++cuadrosBarra_ >= necesarios) {
+
+            if (cuadrosBarra_ >= necesarios) {
                 cuadrosBarra_ = 0;
-                if (pinosAntes_ <= 0) {
-                    aviso("Barrido sin tiro: sin rack validado", ahoraMs);
-                } else if (ahoraMs >= enfriamientoMs_) {
-                    pendiente_ = true;
-                    pendienteDesdeMs_ = ahoraMs;
-                    antesBarrido_ = pinosAntes_;
-                    // Foto de lo que queda: el ultimo conteo medido sin
-                    // barra, antes de que la barredora tape los pinos.
-                    despuesBarrido_ = (ultimoSinBarra_ >= 0)
-                                        ? ultimoSinBarra_
-                                        : ahoraCuenta;
-                    despuesBarrido_ = std::min(despuesBarrido_, maxEnPie);
-                    permiteSoloBola_ =
-                        (ahoraMs - barraApareceMs_ <= MS_VENTANA_BARRA) || bolaPasada;
+
+                if (ahoraMs >= enfriamientoMs_) {
+                    // Foto de lo que queda. Con la barra aparcada los pinos
+                    // siguen a la vista y el conteo reciente es fiable. Si la
+                    // barra los tapa, se usa el ultimo conteo medido sin
+                    // barra, antes de que el barrido los ocultara.
+                    const bool pinosVisiblesAhora =
+                        (msUltimoPino >= 0) && (msUltimoPino <= MS_CAIDA);
+                    int despues = (pinosVisiblesAhora || ultimoSinBarra_ < 0)
+                                      ? ahoraCuenta
+                                      : ultimoSinBarra_;
+                    despues = limitar(despues, 0, pinosAntes_);
+                    despues = std::min(despues, maxEnPie);
+
+                    if (!puntosRegistrados_) {
+                        const bool caidaReciente =
+                            (ultimaCaidaMs_ > 0) &&
+                            (ahoraMs - ultimaCaidaMs_ <= MS_TIRO_POR_CAIDA);
+                        // Solo hay caida si el conteo bajo desde que se armo
+                        // el tiro (o si la caida acaba de ocurrir sin bola).
+                        // El hueco que ya existia entre la base y la IA no es
+                        // un tiro: evita fabricar puntos al reanudar la pausa.
+                        const bool cayoDesdeElArme =
+                            !conteoAlArmarValido_ || (despues < conteoAlArmar_) ||
+                            caidaReciente;
+                        const int caidos =
+                            cayoDesdeElArme
+                                ? limitar(pinosAntes_ - despues, 0, 10)
+                                : 0;
+                        const bool rackRecuperado =
+                            (pinosRack >= 0) && (pinosRack >= pinosAntes_);
+                        permiteSoloBola_ =
+                            (ahoraMs - barraApareceMs_ <= MS_VENTANA_BARRA) ||
+                            (bolaVista_ &&
+                             (ahoraMs - ultimaBolaMs_ >= MS_POST_BOLA));
+
+                        // Se registra si hubo un tiro real:
+                        //   - cayeron pinos y se vio la bola
+                        //   - cayeron pinos aunque YOLO no viera la bola: el
+                        //     conteo bajo despues de un rack estable. Se exige
+                        //     que el rack NO se haya recuperado antes del
+                        //     barrido: si los pinos "caidos" reaparecen, era
+                        //     la maquina recolocando.
+                        //   - no cayo ninguno pero la bola salio de escena
+                        //     (canaleta)
+                        const bool sinBolaCercana =
+                            (ultimaBolaValidaMs_ == 0) ||
+                            ((ahoraMs - ultimaBolaValidaMs_) <= MS_TIRO_POR_CAIDA);
+                        const bool registra =
+                            (pinosAntes_ > 0) &&
+                            ((caidos > 0 &&
+                              (tiroEnCurso_ ||
+                               (caidaReciente && !rackRecuperado &&
+                                sinBolaCercana))) ||
+                             (caidos == 0 && tiroEnCurso_ && bolaVista_ &&
+                              permiteSoloBola_));
+
+                        if (registra) {
+                            registrarCaidos(caidos, despues, ahoraMs);
+                            // El mismo barrido que permitio medir la
+                            // canaleta confirma el cambio de tiro.
+                            confirmarCambio(ahoraMs);
+                            return caidos;
+                        }
+                    }
+
+                    if (puntosRegistrados_) {
+                        confirmarCambio(ahoraMs);
+                    } else {
+                        // Barra a la vista sin tiro (p. ej. esperando al
+                        // jugador): no cierra nada. Tras un respiro puede
+                        // volver a confirmar.
+                        enfriamientoMs_ = ahoraMs + MS_ENFRIAMIENTO;
+                        aviso("Barrido sin tiro: rack=" +
+                                  std::to_string(pinosAntes_) +
+                                  " enPie=" + std::to_string(despues) +
+                                  " bola=" + (bolaVista_ ? "si" : "no"),
+                              ahoraMs);
+                    }
                 }
             }
         }
-    }
-
-    // Cierre pendiente: se espera a que el conteo quede quieto (la barra
-    // ya tapo los pinos y la foto esta tomada).
-    if (pendiente_) {
-        const int64_t quieto = ahoraMs - ultimoCambioSinBarraMs_;
-        const int64_t espera = ahoraMs - pendienteDesdeMs_;
-        if (quieto >= MS_ESTABLE_CAIDA || espera >= MS_MAX_PENDIENTE) {
-            pendiente_ = false;
-
-            // Foto tomada al confirmar el barrido: ultimo conteo medido
-            // sin barra. No se refresca despues porque el re-rack de la
-            // maquina volveria a poner 10 pinos y el tiro saldria 0.
-            int despues = despuesBarrido_;
-            despues = std::min(despues, maxEnPie);
-            despues = std::max(0, std::min(despues, antesBarrido_));
-            const int caidos = std::min(std::max(antesBarrido_ - despues, 0), 10);
-
-            // Se registra si la bola inicio el tiro (tiroEnCurso_) y cayeron
-            // pinos o la bola salio de escena (canaleta = 0). Sin bola no se
-            // registra: cuando la maquina recoloca pinos la barra los tapa y
-            // el conteo cae a 0, lo que se confundiria con un tiro (falso).
-            const bool registra = (antesBarrido_ > 0) && tiroEnCurso_ &&
-                                  (caidos > 0 || (bolaVista_ && permiteSoloBola_));
-
-            if (registra) {
-                enBarrido_ = true;
-                registroMs_ = ahoraMs;
-                countAlRegistrar_ = despues;
-                ignorarRackHastaMs_ = ahoraMs + MS_RACK;
-
-                cierreTexto_ = "Barrido: rack=" + std::to_string(antesBarrido_) +
-                               " enPie=" + std::to_string(despues) +
-                               " caidos=" + std::to_string(caidos) +
-                               " bola=" + (bolaVista_ ? "si" : "no") +
-                               " -> registra";
-                cierreNuevo_ = true;
-
-                tiroEnCurso_ = false;
-                bolaVista_ = false;
-                pinosAntes_ = despues;      // el rack nuevo se mide desde aqui
-                ultimoSinBarra_ = despues;
-                ultimoCambioSinBarraMs_ = ahoraMs;
-                return caidos;
-            }
-
-            // Barra a la vista sin tiro (p. ej. esperando al jugador): no
-            // cierra nada. Tras un respiro puede volver a confirmar.
-            enfriamientoMs_ = ahoraMs + MS_ENFRIAMIENTO;
-            aviso("Barrido sin tiro: rack=" + std::to_string(antesBarrido_) +
-                  " enPie=" + std::to_string(despues) +
-                  " bola=" + (bolaVista_ ? "si" : "no"), ahoraMs);
+    } else {
+        // La barra se fue: el barrido termino y se puede confirmar el
+        // proximo tiro.
+        if (enBarrido_ && (ahoraMs - ultimaBarraMs_ > MS_FIN_BARRIDO)) {
+            enBarrido_ = false;
+            cuadrosBarra_ = 0;
+            cambioConfirmado_ = false;
+        }
+        if (cuadrosBarra_ > 0 &&
+            (ahoraMs - primeraBarraMs_) > MS_VENTANA_BARRA) {
+            cuadrosBarra_ = 0;
         }
     }
 
-    // El cambio de tiro/frame SOLO lo confirma la barra barredora.
     return -1;
+}
+
+int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahoraMs) {
+    caidos = limitar(caidos, 0, 10);
+    enPieDespues = limitar(enPieDespues, 0, 10);
+
+    antesBarrido_ = pinosAntes_;
+    despuesBarrido_ = enPieDespues;
+    puntosRegistrados_ = true;
+    cambioConfirmado_ = false;
+    registroMs_ = ahoraMs;
+    pendienteDesdeMs_ = ahoraMs;
+    countAlRegistrar_ = enPieDespues;
+    pinosAntes_ = enPieDespues;
+    ultimoSinBarra_ = enPieDespues;
+    ultimoCambioSinBarraMs_ = ahoraMs;
+    ignorarRackHastaMs_ = ahoraMs + MS_RACK;
+    tiroEnCurso_ = false;
+    bolaVista_ = false;
+    bolaCuadros_ = 0;
+    ultimaCaidaMs_ = 0;
+    conteoAlArmarValido_ = false;
+
+    cierreTexto_ = "Puntos: rack=" + std::to_string(antesBarrido_) +
+                   " enPie=" + std::to_string(enPieDespues) +
+                   " caidos=" + std::to_string(caidos) +
+                   " (registrados al caer los pinos)";
+    cierreNuevo_ = true;
+    return caidos;
+}
+
+void SeguimientoTiros::confirmarCambio(int64_t ahoraMs) {
+    cambioTurno_ = true;
+    cambioConfirmado_ = true;
+    enBarrido_ = true;
+    puntosRegistrados_ = false;
+    pendienteDesdeMs_ = 0;
+    tiroEnCurso_ = false;
+    bolaVista_ = false;
+    bolaCuadros_ = 0;
+    ultimaBolaMs_ = 0;
+    ultimaBolaValidaMs_ = 0;
+    ultimaCaidaMs_ = 0;
+    registroMs_ = ahoraMs;
+    pinosAntes_ = countAlRegistrar_;
+    ultimoSinBarra_ = countAlRegistrar_;
+    ultimoCambioSinBarraMs_ = ahoraMs;
+    ignorarRackHastaMs_ = ahoraMs + MS_RACK;
+    conteoAlArmarValido_ = false;
+
+    cierreTexto_ = "Barra: cambio de tiro confirmado (en pie=" +
+                   std::to_string(countAlRegistrar_) + ")";
+    cierreNuevo_ = true;
+}
+
+bool SeguimientoTiros::tomarCambioTurno() {
+    if (!cambioTurno_) return false;
+    cambioTurno_ = false;
+    return true;
 }
 
 bool SeguimientoTiros::tomarUltimoCierre(std::string& texto) {
@@ -173,6 +367,41 @@ bool SeguimientoTiros::tomarUltimoCierre(std::string& texto) {
     texto = cierreTexto_;
     cierreNuevo_ = false;
     return true;
+}
+
+void SeguimientoTiros::reiniciar() {
+    tiroEnCurso_ = false;
+    enBarrido_ = false;
+    bolaVista_ = false;
+    bolaCuadros_ = 0;
+    pinosAntes_ = 0;
+    ultimoSinBarra_ = -1;
+    cuadrosBarra_ = 0;
+    ultimoCambioSinBarraMs_ = 0;
+    ultimoAvisoMs_ = 0;
+    primeraBarraMs_ = 0;
+    ultimaBarraMs_ = 0;
+    ultimaBolaMs_ = 0;
+    ultimaBolaValidaMs_ = 0;
+    ultimaCaidaMs_ = 0;
+    barraPresente_ = false;
+    barraApareceMs_ = 0;
+    pendienteDesdeMs_ = 0;
+    puntosRegistrados_ = false;
+    cambioConfirmado_ = false;
+    cambioTurno_ = false;
+    antesBarrido_ = 0;
+    despuesBarrido_ = 0;
+    permiteSoloBola_ = false;
+    enfriamientoMs_ = 0;
+    registroMs_ = 0;
+    countAlRegistrar_ = 0;
+    ignorarRackHastaMs_ = 0;
+    pausaPinos_ = false;
+    conteoAlArmarValido_ = false;
+    conteoAlArmar_ = 0;
+    cierreNuevo_ = false;
+    cierreTexto_.clear();
 }
 
 void SeguimientoTiros::aviso(const std::string& texto, int64_t ahoraMs) {

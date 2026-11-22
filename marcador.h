@@ -28,6 +28,18 @@ class BowlingGame {
 public:
     explicit BowlingGame(const std::vector<std::string>& nombres = {});
 
+    // Registra los puntos del tiro actual SIN avanzar el turno. El avance
+    // espera a que la barra barredora lo confirme.
+    bool registrarPuntos(int pinos, std::string& error);
+
+    // Confirma que el tiro termino (barra detectada): avanza al siguiente
+    // jugador si el frame quedo completo; si no, deja el mismo jugador para
+    // el segundo tiro.
+    bool confirmarCambioTurno();
+    bool cambioTurnoPendiente() const { return cambioPendiente_; }
+
+    // Registra y avanza en la misma llamada. Es el camino de los tiros
+    // manuales; la camara usa registrarPuntos + confirmarCambioTurno.
     bool agregarTiro(int pinos, std::string& error);
     const Jugador& jugadorActual() const;
     int indiceJugadorActual() const;
@@ -40,6 +52,8 @@ private:
     std::vector<Jugador> jugadores_;
     int actual_ = 0;
     bool terminado_ = false;
+    bool cambioPendiente_ = false;   // puntos registrados, falta la barra
+    int framePendiente_ = -1;        // frame del tiro registrado
 };
 
 std::string formatearTiros(const std::vector<int>& tiros);
@@ -47,7 +61,11 @@ std::string formatearTiros(const std::vector<int>& tiros);
 // Maximo de pinos que se pueden registrar en el tiro actual segun las reglas
 int pinosMaximosPermitidos(const Jugador& j);
 
-// Registra los pinos caidos en el marcador, ajustandolos a las reglas del juego
+// Registra los puntos al caer los pinos, ajustandolos a las reglas. No
+// avanza el turno: eso lo confirma la barra con confirmarCambioTurno().
+bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje);
+
+// Registra y avanza el turno de inmediato (tiros manuales de la interfaz).
 bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje);
 
 // Dibuja el marcador. pinosEnPie y ultimoTiro son opcionales: si se pasan,

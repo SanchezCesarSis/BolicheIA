@@ -146,20 +146,39 @@ void BowlingGame::reiniciar(const std::vector<std::string>& nombres) {
     }
     actual_ = 0;
     terminado_ = false;
+    cambioPendiente_ = false;
+    framePendiente_ = -1;
 }
 
-bool BowlingGame::agregarTiro(int pinos, std::string& error) {
+bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
     if (terminado_) {
         error = "La partida ya termino";
+        return false;
+    }
+    if (cambioPendiente_) {
+        error = "Falta confirmar el cambio de tiro anterior (barra)";
         return false;
     }
     Jugador& j = jugadores_[actual_];
     error = j.validarTiro(pinos);
     if (!error.empty()) return false;
 
-    int fi = j.frameActual();
+    framePendiente_ = j.frameActual();
     j.registrarTiro(pinos);
+    cambioPendiente_ = true;
+    error.clear();
+    return true;
+}
 
+bool BowlingGame::confirmarCambioTurno() {
+    if (!cambioPendiente_) return false;
+    cambioPendiente_ = false;
+
+    const int fi = framePendiente_;
+    framePendiente_ = -1;
+    if (terminado_ || fi < 0) return true;
+
+    Jugador& j = jugadores_[actual_];
     if (!j.frameNecesitaTiro(fi)) {
         if (actual_ == (int)jugadores_.size() - 1) {
             actual_ = 0;
@@ -171,6 +190,12 @@ bool BowlingGame::agregarTiro(int pinos, std::string& error) {
             actual_++;
         }
     }
+    return true;
+}
+
+bool BowlingGame::agregarTiro(int pinos, std::string& error) {
+    if (!registrarPuntos(pinos, error)) return false;
+    confirmarCambioTurno();
     error.clear();
     return true;
 }
@@ -232,7 +257,31 @@ int pinosMaximosPermitidos(const Jugador& j) {
     return 10;
 }
 
+bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje) {
+    // Si el tiro anterior no recibio la confirmacion de la barra, el tiro
+    // nuevo demuestra que ya termino: se confirma antes de registrar para no
+    // perder los puntos nuevos.
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
+
+    std::string error;
+    if (juego.registrarPuntos(pinos, error)) {
+        mensaje = "Puntos registrados: " + std::to_string(pinos) + " pino(s)";
+        return true;
+    }
+    int maximo = pinosMaximosPermitidos(juego.jugadorActual());
+    std::string error2;
+    if (maximo >= 0 && maximo != pinos && juego.registrarPuntos(maximo, error2)) {
+        mensaje = "Puntos ajustados a " + std::to_string(maximo) + " pino(s) (detectados " +
+                  std::to_string(pinos) + ": " + error + ")";
+        return true;
+    }
+    mensaje = "Tiro descartado: " + error;
+    return false;
+}
+
 bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje) {
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
+
     std::string error;
     if (juego.agregarTiro(pinos, error)) {
         mensaje = "Tiro registrado: " + std::to_string(pinos) + " pino(s)";

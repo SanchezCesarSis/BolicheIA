@@ -25,6 +25,11 @@ public:
     const std::string& dispositivo() const { return dispositivo_; }
     double ultimoMs() const { return ultimoMs_; }
 
+    // Ajuste de diagnostico: umbral propio para la bola. 0 = usar el de
+    // configuracion.h. Sirve para medir cuanto margen tiene la deteccion.
+    void setUmbralBola(float umbral) { umbralBola_ = umbral; }
+    float umbralBola() const { return umbralBola_; }
+
 private:
     Ort::Env env_;
     std::optional<Ort::Session> sesion_;
@@ -37,4 +42,5 @@ private:
     int altoEntrada_ = 0;
     double ultimoMs_ = 0.0;
     std::string dispositivo_ = "CPU";
+    float umbralBola_ = 0.0f;
 };

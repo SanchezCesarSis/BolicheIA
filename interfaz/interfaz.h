@@ -28,12 +28,13 @@ struct EstadoVista {
     int pinosEnPie = 0;
     int validando = 0;
     int esperados = -1;
-    int franjasRojas = 0;
     int ultimoTiro = -1;
     double msIA = 0.0;
     bool hayBola = false;
     bool hayBarra = false;
     bool tiroEnCurso = false;
+    bool puntosRegistrados = false;
+    bool cambioPendiente = false;
     bool pausaMaquina = false;
     bool luzAzul = false;
 };

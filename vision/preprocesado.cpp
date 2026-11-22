@@ -176,17 +176,47 @@ bool detectarBarra(const cv::Mat& bgr, cv::Rect& barra, const InfoGris& info) {
     return false;
 }
 
-bool franjaEnCuello(const cv::Rect& caja, const std::vector<cv::Rect>& franjas) {
-    if (franjas.empty() || caja.width <= 0 || caja.height <= 0) return false;
-    const int x0 = caja.x + (int)std::lround(0.10 * caja.width);
-    const int x1 = caja.x + (int)std::lround(0.90 * caja.width);
-    const int y0 = caja.y + (int)std::lround(0.02 * caja.height);
-    const int y1 = caja.y + (int)std::lround(0.58 * caja.height);
-    for (const cv::Rect& f : franjas) {
-        const cv::Point centro(f.x + f.width / 2, f.y + f.height / 2);
-        if (centro.x >= x0 && centro.x <= x1 && centro.y >= y0 && centro.y <= y1) return true;
-    }
-    return false;
+bool cajaPinoPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro) {
+    if (anchoCuadro <= 0 || altoCuadro <= 0) return false;
+    if (caja.width <= 0 || caja.height <= 0) return false;
+    if (caja.x < 0 || caja.y < 0) return false;
+
+    // Un pino en pie es una caja claramente vertical. Una caja casi cuadrada
+    // es un pino tumbado, un reflejo o una deteccion mezclada.
+    const double aspecto = caja.height / (double)caja.width;
+    if (aspecto < 1.9 || aspecto > 7.0) return false;
+
+    // Limites de tamano relativos al cuadro: ni una mota lejana ni una caja
+    // que ocupa media imagen.
+    if (caja.width < 0.010 * anchoCuadro || caja.width > 0.22 * anchoCuadro) return false;
+    if (caja.height < 0.09 * altoCuadro || caja.height > 0.82 * altoCuadro) return false;
+
+    // El racksetter baja con varios pinos a la vez y la IA los fusiona en
+    // una sola caja enorme (hasta 16% del ancho y 80% del alto). Un pino
+    // suelto en esta pista nunca pasa de ~11% de ancho y ~58% de alto: si
+    // la caja es ancha Y alta a la vez, es una fusion, no un pino.
+    if (caja.width > 0.14 * anchoCuadro && caja.height > 0.64 * altoCuadro)
+        return false;
+
+    // La base del pino esta en la pista, no en la maquina ni en el fondo.
+    // Los pinos de la fila trasera quedan mas arriba en la imagen: en esta
+    // pista su base ronda el 41% del alto (p. ej. 444 px sobre 1080). El
+    // limite anterior (42%) los descartaba aunque YOLO los viera con 0.8 de
+    // confianza. Se deja un margen para el temblor de la caja; por encima
+    // del 39% ya es fondo/maquina, no un pino en pie.
+    if (caja.y + caja.height < 0.39 * altoCuadro) return false;
+    return true;
+}
+
+bool cajaBolaPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro) {
+    if (anchoCuadro <= 0 || altoCuadro <= 0) return false;
+    if (caja.width <= 0 || caja.height <= 0) return false;
+
+    const double aspecto = caja.width / (double)caja.height;
+    if (aspecto < 0.55 || aspecto > 1.80) return false;
+    if (caja.width < 0.008 * anchoCuadro || caja.height < 0.008 * altoCuadro) return false;
+    if (caja.width > 0.35 * anchoCuadro || caja.height > 0.55 * altoCuadro) return false;
+    return true;
 }
 
 cv::Mat prepararParaIA(const cv::Mat& frame, bool& luzAzul) {

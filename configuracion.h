@@ -13,8 +13,13 @@ inline constexpr float NMS_THRESHOLD = 0.4f;
 inline constexpr int PROCESAR_CADA_N_CUADROS = 1;
 inline constexpr int CLASES = 3; // 0 = Bola, 1 = Bolo (pino), 2 = Barra barredora
 
-// Umbral de confianza por clase
-inline constexpr float UMBRAL_BOLA = 0.45f;
+// Umbral de confianza por clase.
+// La bola cruza muy rapido y YOLO solo la ve con claridad cuando esta cerca:
+// en los videos reales las cuatro tiradas dan 0.66, 0.38, 0.86 y 0.10. Con
+// 0.45 se perdian dos tiros. En los videos largos aparecen detecciones sueltas
+// de 0.09-0.20 sobre pinos amontonados, pero no fabrican tiros: para armar el
+// cierre hace falta un rack en pie y el cierre lo sigue dando la barra.
+inline constexpr float UMBRAL_BOLA = 0.08f;
 inline constexpr float UMBRAL_BOLO = 0.45f;
 inline constexpr float UMBRAL_BARRA = 0.45f;
 
@@ -31,11 +36,16 @@ inline constexpr int64_t MS_FIN_BARRIDO = 600;    // sin ver la barra este tiemp
 inline constexpr int64_t MS_CONGELAR_CONTEO = 2000;
 
 // Tras registrar un tiro la maquina baja a recolocar los pinos que quedaron.
-// Durante ese ciclo no se buscan pinos: si se cuentan los que baja la maquina,
+// Durante ese ciclo no se cuentan pinos: si se cuentan los que baja la maquina,
 // el tiro siguiente arranca con un rack inflado y registra mal los caidos.
-inline constexpr int64_t MS_PAUSA_MAQUINA = 13000;
+// La pausa de acomodo es de 14 s despues de CADA tiro (tambien canaleta).
+inline constexpr int64_t MS_PAUSA_MAQUINA = 14000;
 
-inline constexpr int64_t MS_ESTABLE_CAIDA = 600;  // pinos quietos este tiempo antes de cerrar el tiro
+// Los pinos del fondo pueden quedar tapados por la bola o por otro pino
+// durante medio segundo. Una ventana de 600 ms los daba por caidos antes de
+// que reaparecieran (falso parcial). Con 1.2 s el parpadeo se absorbe y el
+// registro sigue ocurriendo antes de que la maquina baje el rack nuevo.
+inline constexpr int64_t MS_ESTABLE_CAIDA = 1200;  // pinos quietos este tiempo antes de cerrar el tiro
 
 // Tiempos del registro (independientes de la tolerancia visual del validador).
 // Un pino se da por caido para el marcador cuando deja de verse este tiempo:

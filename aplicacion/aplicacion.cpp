@@ -102,13 +102,74 @@ bool esCamaraVirtual(const std::string& nombre) {
            n.find("xsplit") != std::string::npos;
 }
 
-// Orden de camaras a probar: primero la forzada con BOLICHEIA_CAMARA, luego
-// las fisicas y por ultimo las virtuales. Se calcula una sola vez.
+// La camara integrada del portatil suele aparecer antes que la webcam USB.
+// Se puntua el nombre para elegir la externa por defecto: negativo = parece
+// integrada, positivo = parece USB/externa. No es una regla fija: si no hay
+// ninguna clara, se mantiene el orden de Windows.
+bool nombreContiene(const std::string& nombre, const char* texto) {
+    return nombre.find(texto) != std::string::npos;
+}
+
+int puntuacionCamaraExterna(const std::string& nombre) {
+    std::string n = nombre;
+    std::transform(n.begin(), n.end(), n.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+
+    int puntaje = 0;
+    static const char* internas[] = {
+        "integrated", "integrada", "internal", "interna", "front camera",
+        "front webcam", "frontal", "ir camera", "infrared", "hd uvc webcam",
+        "built-in", "built in", "easycamera", "truevision"
+    };
+    for (const char* texto : internas)
+        if (nombreContiene(n, texto)) puntaje -= 100;
+
+    static const char* externas[] = {
+        "usb 2.0 camera", "usb2.0 camera", "usb camera", "usb webcam",
+        "usb video", "external", "externa", "webcam usb"
+    };
+    for (const char* texto : externas)
+        if (nombreContiene(n, texto)) puntaje += 50;
+    return puntaje;
+}
+
+// Preferencia recordada por nombre (no por indice): Windows puede cambiar el
+// orden al conectar/desconectar dispositivos. Se guarda en LocalAppData.
+std::filesystem::path rutaPreferenciaCamara() {
+    const char* local = std::getenv("LOCALAPPDATA");
+    const std::filesystem::path carpeta =
+        (local != nullptr && *local != '\0')
+            ? std::filesystem::path(local) / "BolicheIA"
+            : std::filesystem::current_path();
+    return carpeta / "camara_preferida.txt";
+}
+
+std::string leerCamaraPreferida() {
+    std::ifstream archivo(rutaPreferenciaCamara());
+    std::string linea;
+    if (!std::getline(archivo, linea)) return {};
+    while (!linea.empty() &&
+           (linea.back() == '\r' || linea.back() == '\n' || linea.back() == ' '))
+        linea.pop_back();
+    return linea;
+}
+
+void guardarCamaraPreferida(const std::string& nombre) {
+    std::error_code ec;
+    std::filesystem::create_directories(rutaPreferenciaCamara().parent_path(), ec);
+    std::ofstream archivo(rutaPreferenciaCamara(), std::ios::trunc);
+    if (archivo) archivo << nombre << "\n";
+}
+
+// Orden de camaras a probar: primero la preferida (guardada), luego la
+// forzada con BOLICHEIA_CAMARA, luego las fisicas y por ultimo las virtuales.
+// Se calcula una sola vez.
 const std::vector<int>& ordenCamaras() {
     static const std::vector<int> orden = [] {
         std::vector<int> fisicas, virtuales, todas;
+        std::vector<std::string> nombres;
 #ifdef _WIN32
-        const std::vector<std::string> nombres = nombresCamaras();
+        nombres = nombresCamaras();
         for (int i = 0; i < (int)nombres.size(); ++i) {
             todas.push_back(i);
             const bool virtual_ = esCamaraVirtual(nombres[i]);
@@ -118,20 +179,77 @@ const std::vector<int>& ordenCamaras() {
         }
 #endif
         std::vector<int> resultado;
-        const char* forzada = std::getenv("BOLICHEIA_CAMARA");
-        if (forzada != nullptr) {
-            try {
-                resultado.push_back(std::stoi(forzada));
-                std::cout << "Camara forzada por BOLICHEIA_CAMARA: " << forzada << std::endl;
-            } catch (const std::exception&) {
-                std::cout << "BOLICHEIA_CAMARA no es un numero: " << forzada << std::endl;
-            }
-        }
         auto agregar = [&resultado](const std::vector<int>& lista) {
             for (int i : lista)
                 if (std::find(resultado.begin(), resultado.end(), i) == resultado.end())
                     resultado.push_back(i);
         };
+
+        const char* forzada = std::getenv("BOLICHEIA_CAMARA");
+        bool prioridadFijada = false;
+        if (forzada != nullptr) {
+            try {
+                resultado.push_back(std::stoi(forzada));
+                std::cout << "Camara forzada por BOLICHEIA_CAMARA: " << forzada << std::endl;
+                prioridadFijada = true;
+            } catch (const std::exception&) {
+                std::cout << "BOLICHEIA_CAMARA no es un numero: " << forzada << std::endl;
+            }
+        }
+
+        if (!prioridadFijada && !fisicas.empty()) {
+            // 1) La camara elegida en una ejecucion anterior.
+            const std::string guardada = leerCamaraPreferida();
+            int elegida = -1;
+            if (!guardada.empty()) {
+                const std::string buscada = [&] {
+                    std::string s = guardada;
+                    std::transform(s.begin(), s.end(), s.begin(),
+                                   [](unsigned char c) { return (char)std::tolower(c); });
+                    return s;
+                }();
+                for (int i : fisicas) {
+                    std::string n = nombres[i];
+                    std::transform(n.begin(), n.end(), n.begin(),
+                                   [](unsigned char c) { return (char)std::tolower(c); });
+                    if (n == buscada) { elegida = i; break; }
+                }
+                // Tolerancia por si el nombre cambio de mayusculas o sufijo.
+                if (elegida < 0) {
+                    for (int i : fisicas) {
+                        std::string n = nombres[i];
+                        std::transform(n.begin(), n.end(), n.begin(),
+                                       [](unsigned char c) { return (char)std::tolower(c); });
+                        if (n.find(buscada) != std::string::npos ||
+                            buscada.find(n) != std::string::npos) {
+                            elegida = i;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2) Sin preferencia guardada: la fisica con pinta de USB/externa.
+            if (elegida < 0) {
+                int mejorPuntaje = -1000000;
+                for (int i : fisicas) {
+                    const int puntaje = puntuacionCamaraExterna(nombres[i]);
+                    if (puntaje > mejorPuntaje || (puntaje == mejorPuntaje && i > elegida)) {
+                        mejorPuntaje = puntaje;
+                        elegida = i;
+                    }
+                }
+                if (elegida >= 0 && puntuacionCamaraExterna(nombres[elegida]) > 0)
+                    guardarCamaraPreferida(nombres[elegida]);
+            }
+
+            if (elegida >= 0) {
+                resultado.push_back(elegida);
+                std::cout << "Camara preferida: " << nombres[elegida] << " (indice " << elegida
+                          << ")" << std::endl;
+            }
+        }
+
         agregar(fisicas);
         agregar(virtuales);
         if (todas.empty()) {          // sin enumeracion: indices habituales
@@ -140,6 +258,74 @@ const std::vector<int>& ordenCamaras() {
         return resultado;
     }();
     return orden;
+}
+
+// Ajustes opcionales de camara por variables de entorno. Sirven para
+// compensar la luz azul sin recompilar; el rango de cada propiedad depende
+// del driver, asi que se imprime el valor que la camara acepta de verdad.
+void aplicarAjustesCamara(cv::VideoCapture& cam) {
+    auto leer = [](const char* nombre, double& valor) {
+        const char* texto = std::getenv(nombre);
+        if (!texto || !*texto) return false;
+        char* fin = nullptr;
+        const double v = std::strtod(texto, &fin);
+        if (fin == texto) return false;
+        valor = v;
+        return true;
+    };
+    auto aplicar = [&cam](const char* nombre, int propiedad, double valor) {
+        try {
+            if (!cam.set(propiedad, valor))
+                std::cout << "Camara: " << nombre << " no aceptado por el driver"
+                          << std::endl;
+        } catch (const cv::Exception& e) {
+            std::cout << "Camara: " << nombre << " fallo: " << e.what() << std::endl;
+        }
+    };
+
+    std::cout << "Camara valores actuales: brillo=" << cam.get(cv::CAP_PROP_BRIGHTNESS)
+              << " contraste=" << cam.get(cv::CAP_PROP_CONTRAST)
+              << " saturacion=" << cam.get(cv::CAP_PROP_SATURATION)
+              << " gamma=" << cam.get(cv::CAP_PROP_GAMMA)
+              << " ganancia=" << cam.get(cv::CAP_PROP_GAIN)
+              << " exposicion=" << cam.get(cv::CAP_PROP_EXPOSURE)
+              << " autoexposicion=" << cam.get(cv::CAP_PROP_AUTO_EXPOSURE) << std::endl;
+
+    double valor = 0.0;
+    if (leer("BOLICHEIA_BRILLO", valor)) aplicar("brillo", cv::CAP_PROP_BRIGHTNESS, valor);
+    if (leer("BOLICHEIA_CONTRASTE", valor)) aplicar("contraste", cv::CAP_PROP_CONTRAST, valor);
+    if (leer("BOLICHEIA_SATURACION", valor))
+        aplicar("saturacion", cv::CAP_PROP_SATURATION, valor);
+    if (leer("BOLICHEIA_GAMMA", valor)) aplicar("gamma", cv::CAP_PROP_GAMMA, valor);
+    if (leer("BOLICHEIA_GANANCIA", valor)) aplicar("ganancia", cv::CAP_PROP_GAIN, valor);
+
+    // DirectShow: 0.25 = manual, 0.75 = automatico.
+    double autoExposicion = -1.0;
+    const bool tieneAuto = leer("BOLICHEIA_AUTO_EXPOSICION", autoExposicion);
+    if (tieneAuto)
+        aplicar("autoexposicion", cv::CAP_PROP_AUTO_EXPOSURE,
+                autoExposicion != 0.0 ? 0.75 : 0.25);
+
+    // Si se fija la exposicion y no se pidio auto, se pasa a manual.
+    if (leer("BOLICHEIA_EXPOSICION", valor)) {
+        const bool manual = !tieneAuto || autoExposicion == 0.0;
+        if (manual) {
+            aplicar("autoexposicion", cv::CAP_PROP_AUTO_EXPOSURE, 0.25);
+            aplicar("exposicion", cv::CAP_PROP_EXPOSURE, valor);
+        }
+    }
+
+    std::cout << "Camara valores aplicados: brillo=" << cam.get(cv::CAP_PROP_BRIGHTNESS)
+              << " contraste=" << cam.get(cv::CAP_PROP_CONTRAST)
+              << " saturacion=" << cam.get(cv::CAP_PROP_SATURATION)
+              << " gamma=" << cam.get(cv::CAP_PROP_GAMMA)
+              << " ganancia=" << cam.get(cv::CAP_PROP_GAIN)
+              << " exposicion=" << cam.get(cv::CAP_PROP_EXPOSURE)
+              << " autoexposicion=" << cam.get(cv::CAP_PROP_AUTO_EXPOSURE) << std::endl;
+    std::cout << "  Opcional: BOLICHEIA_EXPOSICION (DSHOW: log2 s, -4 = 1/16 s), "
+                 "BOLICHEIA_GANANCIA, BOLICHEIA_BRILLO, BOLICHEIA_CONTRASTE, "
+                 "BOLICHEIA_GAMMA, BOLICHEIA_SATURACION, BOLICHEIA_AUTO_EXPOSICION (0/1)"
+              << std::endl;
 }
 
 // Se abre con DirectShow (DSHOW): el backend MSMF de OpenCV usa Media
@@ -155,6 +341,7 @@ bool abrirCamara(cv::VideoCapture& cam) {
             if (!cam.isOpened()) continue;
             cam.set(cv::CAP_PROP_FRAME_WIDTH, CAMARA_ANCHO);
             cam.set(cv::CAP_PROP_FRAME_HEIGHT, CAMARA_ALTO);
+            aplicarAjustesCamara(cam);
             std::cout << "Camara abierta: indice " << indice << " a "
                       << (int)cam.get(cv::CAP_PROP_FRAME_WIDTH) << "x"
                       << (int)cam.get(cv::CAP_PROP_FRAME_HEIGHT) << std::endl;
@@ -172,6 +359,8 @@ void procesarVideo() {
 #ifdef _WIN32
     // COM es necesario para enumerar las camaras por nombre (DirectShow).
     const HRESULT comIniciado = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    // Se enumeran al arrancar para dejar claro en consola que camara se usara.
+    (void)ordenCamaras();
 #endif
     // ------------------------------------------------------------------
     // El tablero debe ser lo primero que se ve: se crea y muestra antes de
@@ -225,7 +414,6 @@ void procesarVideo() {
     bool hayBola = false;          // la bola (cuadro azul) esta en escena
     bool luzAzul = false;          // hay dominante azul (luces LED de la pista)
     bool pausaMaquina = false;     // la maquina recoloca pinos tras un tiro
-    int franjasRojas = 0;          // franjas del cuello vistas en el ultimo cuadro
     cv::Rect barraDetectada;       // barra vista por color (la IA no la detecta)
     double ms_ia_promedio = 0.0;
 
@@ -270,9 +458,9 @@ void procesarVideo() {
 
     // Tras registrar un tiro se dejan de buscar pinos durante el ciclo de la
     // maquina (MS_PAUSA_MAQUINA): si se cuentan los pinos que baja, el rack
-    // queda inflado y el tiro siguiente se registra mal.
+    // queda inflado y el tiro siguiente se registra mal. La barra se sigue
+    // procesando durante la pausa para no perder el cambio de tiro.
     int64_t ignorarPinosHastaMs = 0;
-    int64_t reanudarPinosMs = 0;
 
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
@@ -303,7 +491,6 @@ void procesarVideo() {
     cv::Mat frame;
     cv::Mat frameReducida;
     cv::Mat frameIA;
-    std::vector<cv::Rect> franjas;
     std::vector<Deteccion> detecciones;
 
     while (!salir) {
@@ -369,22 +556,6 @@ void procesarVideo() {
             cv::Rect barraMovimiento;
             const bool barraMov = detectorBarra.actualizar(info.gris, barraMovimiento);
 
-            // Franjas del cuello: en blanco y negro (Caso 2: Black-Hat) o bajo luz azul
-            // se detectan y se usan como evidencia extra para validar el pino.
-            franjas.clear();
-            if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO || luzAzul) {
-                franjas = detectarFranjasCuello(frameReducida, info);
-                const double sx = frame.cols / (double)ANCHO;
-                const double sy = frame.rows / (double)ALTO;
-                for (cv::Rect& f : franjas) {
-                    f.x = (int)std::lround(f.x * sx);
-                    f.y = (int)std::lround(f.y * sy);
-                    f.width = (int)std::lround(f.width * sx);
-                    f.height = (int)std::lround(f.height * sy);
-                }
-            }
-            franjasRojas = (int)franjas.size();
-
             // Ejecutar la deteccion en la GPU
             detecciones = detector.detectar(frameIA, width, height, luzAzul);
             const double ms_ia = detector.ultimoMs();
@@ -413,9 +584,11 @@ void procesarVideo() {
 
             for (const Deteccion& d : detecciones) {
                 if (d.clase == 1) {
-                    cajasPinos.push_back(d.box);
+                    // Solo cajas con forma de pino en pie: las tumbadas, las
+                    // gigantes y las de la maquina son los "pinos fantasma".
+                    if (cajaPinoPlausible(d.box, width, height)) cajasPinos.push_back(d.box);
                 } else if (d.clase == 0) {
-                    hayBola = true;
+                    if (cajaBolaPlausible(d.box, width, height)) hayBola = true;
                 } else if (d.clase == 2 && barraIAPlausible(d.box, width, height)) {
                     // La IA solo aporta si la caja parece una barra real.
                     hayBarra = true;
@@ -445,11 +618,10 @@ void procesarVideo() {
             const int64_t ahora = ahoraMs();
 
             // Pausa posterior al tiro: la maquina baja a recolocar los pinos
-            // que quedaron. Durante ese ciclo no se cuentan pinos.
-            if (ignorarPinosHastaMs > 0 && ahora >= ignorarPinosHastaMs) {
+            // que quedaron. Durante ese ciclo no se cuentan pinos, pero la
+            // barra se sigue procesando para confirmar el cambio de tiro.
+            if (ignorarPinosHastaMs > 0 && ahora >= ignorarPinosHastaMs)
                 ignorarPinosHastaMs = 0;
-                reanudarPinosMs = ahora;
-            }
             pausaMaquina = (ahora < ignorarPinosHastaMs);
 
             // Solo cuentan los pinos validados durante 0.5 s, maximo 10.
@@ -458,24 +630,22 @@ void procesarVideo() {
             int pinosAhora = -1;
             int64_t msUltimoPino = -1;
             if (!pausaMaquina) {
-                pinosEnPie = validador.actualizar(cajasPinos, ahora, hayBarra, franjas);
+                pinosEnPie = validador.actualizar(cajasPinos, ahora, hayBarra);
 
                 // Pinos que se estan viendo de verdad ahora: es lo que mide el
                 // rack cuando baja la barra (el conteo normal sigue 1.3 s con
                 // los caidos).
                 pinosRack = validador.enPieRecientes(ahora, MS_RACK);
                 pinosAhora = validador.enPieRecientes(ahora, MS_CAIDA);
+                // Con un tiro en curso no se aplica la tolerancia larga: un
+                // pino que desaparece es un pino derribado y debe contar en
+                // el tiro. Solo se esperan 250 ms para descartar parpadeos.
+                if (seguimiento.tiroEnCurso()) {
+                    const int pinosTiro = validador.enPieRecientesTiro(ahora);
+                    pinosAhora = std::min(pinosAhora, pinosTiro);
+                }
                 const int64_t ultimaVista = validador.ultimaVistaMs();
                 msUltimoPino = (ultimaVista > 0) ? (ahora - ultimaVista) : -1;
-
-                // Al reanudar, los pinos que quedaron en pie se vuelven a ver:
-                // hasta que pasen los 0.5 s de validacion se usa el conteo
-                // valido en vez del conteo "visto hace poco" (que arranca en 0).
-                if (reanudarPinosMs > 0 &&
-                    (ahora - reanudarPinosMs) < ValidadorPinos::MS_VALIDACION) {
-                    pinosRack = pinosEnPie;
-                    pinosAhora = pinosEnPie;
-                }
             }
 
             // Cambios de estado: sirven para ver en consola por que no registra
@@ -502,23 +672,39 @@ void procesarVideo() {
             // caidos (detecciones fantasma) inflen el rack del tiro actual.
             int maxEnPie = juego.pinosEnPieEsperados();
             if (maxEnPie < 0 || maxEnPie > 10) maxEnPie = 10;
-            int pinosCaidos = -1;
-            if (!pausaMaquina) {
-                pinosCaidos = seguimiento.actualizar(pinosEnPie, hayBola, hayBarra, ahora,
-                                                     pinosRack, pinosAhora, msUltimoPino,
-                                                     maxEnPie);
-            }
+
+            // El seguimiento se actualiza tambien durante la pausa: solo
+            // procesa la barra, sin contar pinos.
+            const int pinosCaidos =
+                seguimiento.actualizar(pinosEnPie, hayBola, hayBarra, ahora, pinosRack,
+                                       pinosAhora, msUltimoPino, maxEnPie, pausaMaquina);
+
             std::string cierre;
             if (seguimiento.tomarUltimoCierre(cierre)) std::cout << cierre << std::endl;
+
+            // Los puntos se registran al caer los pinos, sin esperar la barra.
             if (pinosCaidos >= 0) {
                 std::string mensaje;
-                if (registrarTiro(juego, pinosCaidos, mensaje)) {
+                if (registrarPuntos(juego, pinosCaidos, mensaje)) {
                     ultimoTiro = pinosCaidos;
                     ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
-                    reanudarPinosMs = 0;
-                    std::cout << mensaje << std::endl;
+                    std::cout << mensaje << " (pausa de acomodo "
+                              << (MS_PAUSA_MAQUINA / 1000) << " s)" << std::endl;
                 } else {
                     std::cout << mensaje << std::endl;
+                }
+            }
+
+            // La barra solo confirma que el tiro termino: hasta ahora no se
+            // toca el marcador, solo se avanza el turno si el frame se cerro.
+            if (seguimiento.tomarCambioTurno()) {
+                if (juego.confirmarCambioTurno()) {
+                    const Jugador& sig = juego.jugadorActual();
+                    std::cout << "Cambio de tiro confirmado: " << sig.nombre;
+                    if (sig.frameActual() >= 0)
+                        std::cout << " (frame " << (sig.frameActual() + 1) << ", tiro "
+                                  << sig.numeroTiro() << ")";
+                    std::cout << std::endl;
                 }
             }
 
@@ -569,17 +755,23 @@ void procesarVideo() {
                           << ", barra " << (hayBarra ? 1 : 0) << ")"
                           << " | rack: " << seguimiento.rack()
                           << " sinBarra: " << seguimiento.ultimoSinBarra()
-                          << " pendiente: " << (seguimiento.pendiente() ? "si" : "no")
+                          << " puntos: " << (seguimiento.pendiente() ? "si" : "no")
                           << " tiro: " << (seguimiento.tiroEnCurso() ? "si" : "no")
-                          << " | franjas rojas: " << franjasRojas
+                          << " cambio: " << (juego.cambioTurnoPendiente() ? "pendiente" : "no")
                           << " | luz azul: "
                           << (luzAzul ? "si (correccion activa)" : "no");
                 if (barraPorMovimiento) std::cout << " | barra movimiento";
                 else if (!barraDetectada.empty()) std::cout << " | barra visual";
                 std::cout << std::endl;
                 if (seguimiento.pendiente()) {
-                    std::cout << "   Barrido pendiente: antes=" << seguimiento.antesPendiente()
+                    std::cout << "   Puntos pendientes de barra: antes="
+                              << seguimiento.antesPendiente()
                               << " despues=" << seguimiento.despuesPendiente() << std::endl;
+                }
+                if (juego.cambioTurnoPendiente()) {
+                    std::cout << "   Cambio de tiro pendiente: esperando la barra "
+                                 "(Enter/Espacio para confirmar a mano)"
+                              << std::endl;
                 }
                 // Cajas de los pinos que sigue el validador (validados y en curso)
                 for (const ValidadorPinos::Pino& p : validador.pines()) {
@@ -599,12 +791,13 @@ void procesarVideo() {
         estado.pinosEnPie = pinosEnPie;
         estado.validando = validador.validando();
         estado.esperados = juego.pinosEnPieEsperados();
-        estado.franjasRojas = franjasRojas;
         estado.ultimoTiro = ultimoTiro;
         estado.msIA = ms_ia_promedio;
         estado.hayBola = hayBola;
         estado.hayBarra = hayBarra;
         estado.tiroEnCurso = seguimiento.tiroEnCurso();
+        estado.puntosRegistrados = seguimiento.puntosPendientes();
+        estado.cambioPendiente = juego.cambioTurnoPendiente();
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul;
 
@@ -621,8 +814,17 @@ void procesarVideo() {
 
         if (tecla == 'r' || tecla == 'R') {
             juego.reiniciar(nombres);
+            seguimiento.reiniciar();
+            ignorarPinosHastaMs = 0;
+            pausaMaquina = false;
             ultimoTiro = -1;
             std::cout << "Partida reiniciada" << std::endl;
+        } else if (tecla == 13 || tecla == ' ') {
+            if (juego.cambioTurnoPendiente()) {
+                juego.confirmarCambioTurno();
+                std::cout << "Cambio de tiro confirmado manualmente: "
+                          << juego.jugadorActual().nombre << std::endl;
+            }
         } else if (tecla == 't' || tecla == 'T') {
             std::string mensaje;
             registrarTiro(juego, 10, mensaje);

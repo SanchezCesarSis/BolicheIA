@@ -4,8 +4,16 @@
 #include <string>
 
 // ------------------------------------------------------------------
-// Seguimiento de los pinos: deduce cuantos pinos cayeron en cada tiro.
-// El unico cierre de tiro es la barra barredora.
+// Seguimiento de los pinos.
+//
+// Los puntos se registran en cuanto el conteo baja y se estabiliza (es
+// decir, cuando el bolo derriba los pinos). La barra barredora ya NO es
+// el disparador del registro: solo confirma que el tiro termino y que se
+// puede pasar al siguiente (mismo jugador si el frame sigue abierto, o
+// al siguiente jugador si el frame se completo).
+//
+// La canaleta (0 pinos) es el unico caso que se registra al confirmar la
+// barra: si no cayo ningun pino no hay caida que detectar.
 // ------------------------------------------------------------------
 class SeguimientoTiros {
 public:
@@ -13,42 +21,74 @@ public:
     // tiro por canaleta cuando la barra ya estaba a la vista (aparcada).
     static constexpr int64_t MS_POST_BOLA = 1200;
     static constexpr int64_t MS_ENFRIAMIENTO = 900;    // respiro tras un barrido sin tiro
-    static constexpr int64_t MS_MAX_PENDIENTE = 2500;  // maxima espera para cerrar
     static constexpr int64_t MS_REARME_RACK = 800;
     static constexpr int64_t MS_MAX_BARRIDO = 8000;
 
+    // Una deteccion de bola no puede armar un tiro para siempre. En la pista
+    // real la bola se ve una o dos veces y la barra baja varios segundos
+    // despues; 12 s cubren el ciclo mas lento sin dejar que una deteccion de
+    // hace medio minuto cierre un tiro que no existe.
+    static constexpr int64_t MS_BOLA_VIGENTE = 12000;
+
+    // Un cuadro suelto de "bola" es un reflejo o un falso positivo de la IA
+    // (confianza muy baja). La bola real se ve en varios cuadros seguidos,
+    // con huecos de decimas de segundo. Se exigen dos cuadros dentro de la
+    // ventana para armar el tiro.
+    static constexpr int64_t MS_BOLA_CONTINUIDAD = 400;
+    static constexpr int CUADROS_BOLA = 2;
+
+    // Caida de pinos sin bola: si el conteo baja de forma sostenida, hubo un
+    // tiro aunque YOLO no haya visto la bola. Esa caida no se puede atribuir
+    // al bolo con certeza, asi que se registra al confirmar la barra.
+    static constexpr int64_t MS_TIRO_POR_CAIDA = 10000;
+    static constexpr int64_t MS_RACK_ESTABLE = 1500;
+
     // Actualiza el estado con el cuadro actual.
-    // Devuelve los pinos caidos si se acaba de completar un tiro, o -1 si no hay tiro nuevo.
+    // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
+    // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
+    // confirmar la barra.
     //
     // pinosEnPie: conteo normal del validador (mantiene 1.3 s a los pinos caidos).
     // pinosRack: pinos vistos en los ultimos MS_RACK; establece el rack en pie.
     // pinosAhora: pinos vistos en los ultimos MS_CAIDA; es lo que sigue en pie.
     // msUltimoPino: ms desde la ultima vez que se vio un pino (-1 = sin dato).
     // maxEnPie: pinos que deberian seguir en pie segun el marcador. Es un tope
-    // para el rack: las detecciones fantasma de pinos ya caidos no deben
-    // inflar el conteo de la siguiente tirada.
+    // para el rack y, al reanudar tras la pausa, la base esperada del tiro.
+    // pausaPinos: durante la pausa de acomodo no se cuentan pinos; la barra se
+    // sigue procesando para confirmar el cambio de tiro.
     int actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                    int pinosRack = -1, int pinosAhora = -1, int64_t msUltimoPino = -1,
-                   int maxEnPie = 10);
+                   int maxEnPie = 10, bool pausaPinos = false);
 
     bool tiroEnCurso() const { return tiroEnCurso_; }
     bool enBarrido() const { return enBarrido_; }
-    bool pendiente() const { return pendiente_; }
+    bool pendiente() const { return puntosRegistrados_; }
+    bool puntosPendientes() const { return puntosRegistrados_; }
     int rack() const { return pinosAntes_; }
     int ultimoSinBarra() const { return ultimoSinBarra_; }
     int antesPendiente() const { return antesBarrido_; }
     int despuesPendiente() const { return despuesBarrido_; }
 
-    // Diagnostico: entrega el detalle del ultimo barrido confirmado (una vez).
+    // La barra confirmo el fin del tiro. Se entrega una sola vez; la
+    // aplicacion registra los puntos primero y luego llama a este evento
+    // para avanzar el turno. Devuelve false si no hay cambio nuevo.
+    bool tomarCambioTurno();
+
+    // Diagnostico: entrega el detalle del ultimo evento (una vez).
     bool tomarUltimoCierre(std::string& texto);
+
+    // Vuelve al estado inicial (partida nueva).
+    void reiniciar();
 
 private:
     void aviso(const std::string& texto, int64_t ahoraMs);
+    int registrarCaidos(int caidos, int enPieDespues, int64_t ahoraMs);
+    void confirmarCambio(int64_t ahoraMs);
 
-    bool tiroEnCurso_ = false;
-    bool enBarrido_ = false;          // la barra esta bajada, tiro ya cerrado
+    bool tiroEnCurso_ = false;        // la bola armo un tiro; aun no hay puntos
+    bool enBarrido_ = false;          // la barra confirmo el tiro actual
     bool bolaVista_ = false;          // se vio la bola desde el ultimo barrido
-    int pinosAntes_ = 0;              // rack en pie antes del barrido
+    int pinosAntes_ = 0;              // rack en pie antes del tiro
     int ultimoSinBarra_ = -1;         // ultimo conteo medido sin la barra
     int cuadrosBarra_ = 0;            // detecciones de barra en la ventana
     int64_t ultimoCambioSinBarraMs_ = 0; // ultimo cambio de conteo sin barra
@@ -56,17 +96,25 @@ private:
     int64_t primeraBarraMs_ = 0;      // inicio de la ventana de detecciones
     int64_t ultimaBarraMs_ = 0;       // ultimo cuadro con la barra en escena
     int64_t ultimaBolaMs_ = 0;        // ultimo cuadro con la bola en escena
+    int64_t ultimaBolaValidaMs_ = 0;  // ultima bola confirmada (>= CUADROS_BOLA)
+    int bolaCuadros_ = 0;             // cuadros seguidos con la bola en escena
+    int64_t ultimaCaidaMs_ = 0;       // ultima caida sostenida del conteo
     bool barraPresente_ = false;      // la barra ya estaba antes de este cuadro
     int64_t barraApareceMs_ = 0;      // cuando aparecio la barra
-    bool pendiente_ = false;          // barrido confirmado, esperando cerrar
-    int64_t pendienteDesdeMs_ = 0;
-    int antesBarrido_ = 0;
-    int despuesBarrido_ = 0;
+    int64_t pendienteDesdeMs_ = 0;    // cuando se registraron los puntos
+    bool puntosRegistrados_ = false;  // puntos emitidos, falta confirmar barra
+    bool cambioConfirmado_ = false;   // la barra ya confirmo este tiro
+    bool cambioTurno_ = false;        // evento pendiente para la aplicacion
+    int antesBarrido_ = 0;            // rack antes del tiro registrado
+    int despuesBarrido_ = 0;          // pinos en pie tras el tiro
     bool permiteSoloBola_ = false;    // la bola sola puede cerrar (canaleta)
     int64_t enfriamientoMs_ = 0;      // no confirmar otro barrido hasta aqui
-    int64_t registroMs_ = 0;          // cuando se registro el ultimo tiro
+    int64_t registroMs_ = 0;          // cuando se registraron los puntos
     int countAlRegistrar_ = 0;        // pinos que quedaron tras ese tiro
     int64_t ignorarRackHastaMs_ = 0;  // no recontar pinos viejos como rack
+    bool pausaPinos_ = false;         // pausa de acomodo en curso
+    bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
+    int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool cierreNuevo_ = false;
     std::string cierreTexto_;
 };
