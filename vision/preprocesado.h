@@ -37,4 +37,6 @@ bool cajaBolaPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro);
 
 // Corrige el dominante azul de las luces LED antes de la inferencia.
 // Si la imagen no tiene dominante azul devuelve la misma imagen (sin copia).
-cv::Mat prepararParaIA(const cv::Mat& frame, bool& luzAzul);
+// luzAzulPista: la pista esta iluminada en azul segun el cuadro A COLOR (la
+// camara en B/N pierde el tinte). Aclara las sombras antes de la deteccion.
+cv::Mat prepararParaIA(const cv::Mat& frame, bool& luzAzul, bool luzAzulPista = false);

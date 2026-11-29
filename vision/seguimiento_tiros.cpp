@@ -14,7 +14,7 @@ int limitar(int valor, int minimo, int maximo) {
 
 int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                                  int pinosRack, int pinosAhora, int64_t msUltimoPino,
-                                 int maxEnPie, bool pausaPinos) {
+                                 int maxEnPie, bool pausaPinos, int pieCache) {
     if (pinosEnPie < 0) return -1;      // sin informacion de pinos
     if (maxEnPie < 0 || maxEnPie > 10) maxEnPie = 10;
 
@@ -36,6 +36,7 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         }
         pinosAntes_ = maxEnPie;
         ultimoSinBarra_ = maxEnPie;
+        pieAntesBarra_ = -1;
         ultimoCambioSinBarraMs_ = ahoraMs;
         ultimaCaidaMs_ = 0;
         tiroEnCurso_ = false;
@@ -86,6 +87,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
             }
         }
 
+        // La bola sigue en escena: la foto de "lo que queda antes de la
+        // barra" se actualiza con ella. Cuando la bola se va la foto queda
+        // fija: lo que la barredora tumbe despues no son puntos del jugador.
+        if (pieAntesBarra_ >= 0 && hayBola && pinosVisiblesAhora) {
+            pieAntesBarra_ = ahoraCuenta;
+        }
+
         // Rack en pie: el maximo visto desde el ultimo tiro. Tras registrar
         // un tiro se ignora un momento el rack para no recontar los pinos que
         // acaban de caer (siguen en la ventana de MS_RACK).
@@ -125,7 +133,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                     // como maximo y lo que se ve. Si el marcador esperaba mas
                     // pinos de los que hay (un conteo anterior se paso), se
                     // baja la base para no fabricar una caida inexistente.
-                    if (maxEnPie >= 10 && rack >= 5) {
+                    if (pieCache >= 0) {
+                        // Cache del primer tiro: la base es exactamente lo
+                        // que dejo ese tiro (0 = strike, rack nuevo de 10).
+                        // La deteccion del segundo tiro se compara contra
+                        // esta base para registrar los verdaderos caidos.
+                        pinosAntes_ = (pieCache == 0) ? 10 : pieCache;
+                    } else if (maxEnPie >= 10 && rack >= 5) {
                         pinosAntes_ = 10;
                     } else if (pinosVisiblesAhora && rack > 0) {
                         pinosAntes_ = std::min(pinosAntes_, rack);
@@ -154,7 +168,12 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // Puntos al caer los pinos. La bola armo el tiro y el conteo bajo de
         // forma sostenida: se registra en ese instante, sin esperar la barra.
         // ------------------------------------------------------------------
-        if (!puntosRegistrados_ && !hayBarra && tiroEnCurso_ && pinosAntes_ > 0 &&
+        // Condicion del jugador: la caida solo cuenta si en ese momento no
+        // estaba bajando la barredora. Si se vio barra hace poco, el descenso
+        // puede ser de la barredora: no se registra aqui, se decidira en el
+        // cierre con la foto tomada antes de que la barra tocara los pinos.
+        if (!puntosRegistrados_ && !hayBarra && !barraReciente && tiroEnCurso_ &&
+            pinosAntes_ > 0 &&
             ahoraCuenta < pinosAntes_ &&
             (!conteoAlArmarValido_ || ahoraCuenta < conteoAlArmar_) &&
             (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_CAIDA) {
@@ -168,7 +187,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
     // tambien durante la pausa de acomodo, para no perder el cambio de
     // turno si la barra baja mientras la maquina recoloca.
     // ------------------------------------------------------------------
-    if (hayBarra && !barraPresente_) barraApareceMs_ = ahoraMs;
+    if (hayBarra && !barraPresente_) {
+        barraApareceMs_ = ahoraMs;
+        // Foto de lo que queda ANTES de que la barredora toque los pinos:
+        // es la referencia para no sumar como puntos lo que tumbe la barra.
+        const bool visiblesBarra = (msUltimoPino >= 0) && (msUltimoPino <= MS_CAIDA);
+        pieAntesBarra_ = visiblesBarra ? ahoraCuenta : ultimoSinBarra_;
+    }
     barraPresente_ = hayBarra;
 
     if (hayBarra) {
@@ -229,9 +254,17 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                         const bool cayoDesdeElArme =
                             !conteoAlArmarValido_ || (despues < conteoAlArmar_) ||
                             caidaReciente;
+                        // Los puntos del jugador son los que cayeron ANTES de
+                        // que la barredora tocara los pinos: la foto tomada al
+                        // bajar la barra (pieAntesBarra_) excluye lo que la
+                        // propia barra tumba despues.
+                        const int piePreBarrido =
+                            (pieAntesBarra_ >= 0)
+                                ? limitar(pieAntesBarra_, 0, pinosAntes_)
+                                : despues;
                         const int caidos =
                             cayoDesdeElArme
-                                ? limitar(pinosAntes_ - despues, 0, 10)
+                                ? limitar(pinosAntes_ - piePreBarrido, 0, 10)
                                 : 0;
                         const bool rackRecuperado =
                             (pinosRack >= 0) && (pinosRack >= pinosAntes_);
@@ -316,6 +349,7 @@ int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahor
     countAlRegistrar_ = enPieDespues;
     pinosAntes_ = enPieDespues;
     ultimoSinBarra_ = enPieDespues;
+    pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
     tiroEnCurso_ = false;
@@ -347,6 +381,7 @@ void SeguimientoTiros::confirmarCambio(int64_t ahoraMs) {
     registroMs_ = ahoraMs;
     pinosAntes_ = countAlRegistrar_;
     ultimoSinBarra_ = countAlRegistrar_;
+    pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
     conteoAlArmarValido_ = false;
@@ -376,6 +411,7 @@ void SeguimientoTiros::reiniciar() {
     bolaCuadros_ = 0;
     pinosAntes_ = 0;
     ultimoSinBarra_ = -1;
+    pieAntesBarra_ = -1;
     cuadrosBarra_ = 0;
     ultimoCambioSinBarraMs_ = 0;
     ultimoAvisoMs_ = 0;

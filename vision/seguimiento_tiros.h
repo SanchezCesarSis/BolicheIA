@@ -56,9 +56,13 @@ public:
     // para el rack y, al reanudar tras la pausa, la base esperada del tiro.
     // pausaPinos: durante la pausa de acomodo no se cuentan pinos; la barra se
     // sigue procesando para confirmar el cambio de tiro.
+    // pieCache: pinos en pie que dejo el PRIMER tiro del frame (10 - caidos),
+    // guardados en cache por la aplicacion. Si es valido (>=0), la base del
+    // segundo tiro sale de ahi y no de la deteccion: caidos = pieCache -
+    // enPie detectado tras el segundo tiro.
     int actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                    int pinosRack = -1, int pinosAhora = -1, int64_t msUltimoPino = -1,
-                   int maxEnPie = 10, bool pausaPinos = false);
+                   int maxEnPie = 10, bool pausaPinos = false, int pieCache = -1);
 
     bool tiroEnCurso() const { return tiroEnCurso_; }
     bool enBarrido() const { return enBarrido_; }
@@ -90,6 +94,9 @@ private:
     bool bolaVista_ = false;          // se vio la bola desde el ultimo barrido
     int pinosAntes_ = 0;              // rack en pie antes del tiro
     int ultimoSinBarra_ = -1;         // ultimo conteo medido sin la barra
+    int pieAntesBarra_ = -1;          // pinos en pie antes de que la barredora
+                                       // tocara los pinos (los que tumba la
+                                       // barra no son puntos del jugador)
     int cuadrosBarra_ = 0;            // detecciones de barra en la ventana
     int64_t ultimoCambioSinBarraMs_ = 0; // ultimo cambio de conteo sin barra
     int64_t ultimoAvisoMs_ = 0;       // ultimo aviso de barrido sin tiro

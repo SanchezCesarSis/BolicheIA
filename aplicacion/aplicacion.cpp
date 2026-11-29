@@ -462,6 +462,17 @@ void procesarVideo() {
     // procesando durante la pausa para no perder el cambio de tiro.
     int64_t ignorarPinosHastaMs = 0;
 
+    // Cache del primer tiro del frame: pinos en pie que dejo ese tiro
+    // (pinosEnPieEsperados). El segundo tiro se mide contra esta base:
+    // caidos = cache - enPie detectado tras el segundo tiro. Solo es valido
+    // para el tiro siguiente del mismo jugador y frame.
+    int cachePiePrimerTiro = -1;
+    int cacheFrame = -1;
+    int cacheJugador = -1;
+    // Ultimo cuadro con la bola en escena: la pausa del primer tiro no se
+    // dispara a mitad del tiro de la bola, sino cuando la barra queda sola.
+    int64_t ultimaBolaAppMs = -1000000;
+
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
     auto volcarCapturaDebug = [&](const char* motivo) {
@@ -530,6 +541,18 @@ void procesarVideo() {
         // El driver puede cambiar el formato al reiniciar: se asegura CV_8UC3
         if (frame.type() != CV_8UC3) frame.convertTo(frame, CV_8UC3);
 
+        // Luz azul de la pista: se mide sobre el cuadro A COLOR, antes de
+        // pasarlo a blanco y negro. En gris los tres canales quedan iguales
+        // y el tinte azul ya no se puede detectar, por eso el realce del
+        // detector y de la vista nunca se activaba.
+        bool luzAzulPista = false;
+        if (frame.channels() == 3) {
+            const cv::Scalar m = cv::mean(frame);
+            const double b = m[0], g = m[1], r = m[2];
+            const double rg = (g + r) * 0.5;
+            luzAzulPista = (b > 1.12 * std::max(1.0, rg)) && (b - rg > 6.0);
+        }
+
         // Filtro permanente: la camara trabaja siempre en blanco y negro
         if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
             cv::cvtColor(frame, frame, cv::COLOR_BGR2GRAY);
@@ -548,7 +571,7 @@ void procesarVideo() {
             // entrada del modelo: mismo resultado con mucho menos coste.
             cv::resize(frame, frameReducida, cv::Size(ANCHO, ALTO), 0, 0, cv::INTER_LINEAR);
             const InfoGris info = analizarGris(frameReducida, CAMARA_SIEMPRE_BLANCO_Y_NEGRO);
-            frameIA = prepararParaIA(frameReducida, luzAzul);
+            frameIA = prepararParaIA(frameReducida, luzAzul, luzAzulPista);
 
             // Barra barredora por movimiento entre cuadros. Con la camara en
             // blanco y negro es la unica senal fiable: la IA confunde la
@@ -617,6 +640,19 @@ void procesarVideo() {
 
             const int64_t ahora = ahoraMs();
 
+            // Primer tiro: la primera vez que se ve la barra (y la bola ya
+            // salio de escena) se inicia la pausa de deteccion, para que el
+            // barrido no contamine el conteo ni fabric puntos erroneos.
+            if (hayBola) ultimaBolaAppMs = ahora;
+            if (hayBarra && !barraPrevia &&
+                juego.jugadorActual().numeroTiro() == 1 &&
+                ahora >= ignorarPinosHastaMs &&
+                (ahora - ultimaBolaAppMs) > 1000) {
+                ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
+                std::cout << "Pausa de deteccion iniciada por la barra (primer tiro)"
+                          << std::endl;
+            }
+
             // Pausa posterior al tiro: la maquina baja a recolocar los pinos
             // que quedaron. Durante ese ciclo no se cuentan pinos, pero la
             // barra se sigue procesando para confirmar el cambio de tiro.
@@ -673,11 +709,23 @@ void procesarVideo() {
             int maxEnPie = juego.pinosEnPieEsperados();
             if (maxEnPie < 0 || maxEnPie > 10) maxEnPie = 10;
 
+            // Base del segundo tiro: los pinos en pie que dejo el primer
+            // tiro, guardados en cache. La deteccion del segundo tiro se
+            // compara contra ella para registrar los verdaderos caidos.
+            int pieCache = -1;
+            if (cachePiePrimerTiro >= 0 &&
+                juego.indiceJugadorActual() == cacheJugador &&
+                juego.jugadorActual().frameActual() == cacheFrame &&
+                juego.jugadorActual().numeroTiro() == 2) {
+                pieCache = cachePiePrimerTiro;
+            }
+
             // El seguimiento se actualiza tambien durante la pausa: solo
             // procesa la barra, sin contar pinos.
             const int pinosCaidos =
                 seguimiento.actualizar(pinosEnPie, hayBola, hayBarra, ahora, pinosRack,
-                                       pinosAhora, msUltimoPino, maxEnPie, pausaMaquina);
+                                       pinosAhora, msUltimoPino, maxEnPie, pausaMaquina,
+                                       pieCache);
 
             std::string cierre;
             if (seguimiento.tomarUltimoCierre(cierre)) std::cout << cierre << std::endl;
@@ -685,8 +733,21 @@ void procesarVideo() {
             // Los puntos se registran al caer los pinos, sin esperar la barra.
             if (pinosCaidos >= 0) {
                 std::string mensaje;
+                const bool eraPrimerTiro = (juego.jugadorActual().numeroTiro() == 1);
+                const int marcoFrame = juego.jugadorActual().frameActual();
+                const int marcoJugador = juego.indiceJugadorActual();
                 if (registrarPuntos(juego, pinosCaidos, mensaje)) {
                     ultimoTiro = pinosCaidos;
+                    // Cache del primer tiro: lo que queda en pie se usa como
+                    // base del segundo tiro (caidos = cache - deteccion).
+                    if (eraPrimerTiro) {
+                        const int pie = juego.pinosEnPieEsperados();
+                        cachePiePrimerTiro = (pie >= 0) ? pie : -1;
+                        cacheFrame = marcoFrame;
+                        cacheJugador = marcoJugador;
+                    } else if (juego.jugadorActual().numeroTiro() != 2) {
+                        cachePiePrimerTiro = -1;
+                    }
                     ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
                     std::cout << mensaje << " (pausa de acomodo "
                               << (MS_PAUSA_MAQUINA / 1000) << " s)" << std::endl;
@@ -759,7 +820,7 @@ void procesarVideo() {
                           << " tiro: " << (seguimiento.tiroEnCurso() ? "si" : "no")
                           << " cambio: " << (juego.cambioTurnoPendiente() ? "pendiente" : "no")
                           << " | luz azul: "
-                          << (luzAzul ? "si (correccion activa)" : "no");
+                          << ((luzAzul || luzAzulPista) ? "si (correccion activa)" : "no");
                 if (barraPorMovimiento) std::cout << " | barra movimiento";
                 else if (!barraDetectada.empty()) std::cout << " | barra visual";
                 std::cout << std::endl;
@@ -799,7 +860,7 @@ void procesarVideo() {
         estado.puntosRegistrados = seguimiento.puntosPendientes();
         estado.cambioPendiente = juego.cambioTurnoPendiente();
         estado.pausaMaquina = pausaMaquina;
-        estado.luzAzul = luzAzul;
+        estado.luzAzul = luzAzul || luzAzulPista;
 
         ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
@@ -816,6 +877,9 @@ void procesarVideo() {
             juego.reiniciar(nombres);
             seguimiento.reiniciar();
             ignorarPinosHastaMs = 0;
+            cachePiePrimerTiro = -1;
+            cacheFrame = -1;
+            cacheJugador = -1;
             pausaMaquina = false;
             ultimoTiro = -1;
             std::cout << "Partida reiniciada" << std::endl;

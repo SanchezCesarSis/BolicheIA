@@ -108,9 +108,9 @@ std::vector<int> Jugador::calcularPuntuacion() const {
             idx += 1;
         } else if (f.size() == 2) {
             if (f[0] + f[1] == 10) {
-                // Un spare puntua 10 + los dos siguientes tiros
-                if (idx + 3 < todos.size()) {
-                    acumulado += 10 + todos[idx + 2] + todos[idx + 3];
+                // Un spare puntua 10 + el siguiente tiro (uno solo)
+                if (idx + 2 < todos.size()) {
+                    acumulado += 10 + todos[idx + 2];
                     scores[fn] = acumulado;
                 }
             } else {
