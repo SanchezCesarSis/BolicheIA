@@ -643,11 +643,15 @@ void procesarVideo() {
             // Primer tiro: la primera vez que se ve la barra (y la bola ya
             // salio de escena) se inicia la pausa de deteccion, para que el
             // barrido no contamine el conteo ni fabric puntos erroneos.
+            // Se esperan 2 s desde la ultima bola: con 1 s la barra podia
+            // aparecer mientras los pinos todavia estaban cayendo y la pausa
+            // congelaba el conteo antes de registrar la caida (tiro contado
+            // como 0). Con 2 s la caida ya se registro (MS_ESTABLE_CAIDA).
             if (hayBola) ultimaBolaAppMs = ahora;
             if (hayBarra && !barraPrevia &&
                 juego.jugadorActual().numeroTiro() == 1 &&
                 ahora >= ignorarPinosHastaMs &&
-                (ahora - ultimaBolaAppMs) > 1000) {
+                (ahora - ultimaBolaAppMs) > 2000) {
                 ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
                 std::cout << "Pausa de deteccion iniciada por la barra (primer tiro)"
                           << std::endl;
