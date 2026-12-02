@@ -8,6 +8,10 @@ out/
 *.exe
 *.so
 *.o
+*.obj
+
+# Salidas de replay/reproducción
+replay_frames/
 
 # IDE
 .idea/
