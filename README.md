@@ -385,10 +385,10 @@ BOLICHEIA/
 | Pausas/cache | `aplicacion/aplicacion.cpp` | §4.2–4.5 |
 
 > Los `.obj` de la raíz (`marcador.obj`, `detector_yolo.obj`, etc.) son artefactos viejos
-> de compilación que **están versionados** (el `.gitignore` ignora `*.o`, no `*.obj`). No los
-> uses como fuente. Lo mismo pasa con `replay_frames/` (19 JPEG de validación). Si se limpia
-> el repo: `git rm --cached` de esos archivos y agregar `*.obj` y `replay_frames/` al
-> `.gitignore`.
+> de compilación; **ya no están versionados** (commit `666e12f`: `git rm --cached` + `*.obj`
+> y `replay_frames/` agregados al `.gitignore`). Siguen en disco, no los uses como fuente.
+> Lo mismo aplica a `replay_frames/` (19 JPEG de validación), que ahora se regenera en cada
+> corrida del replay.
 
 ---
 
@@ -600,8 +600,8 @@ requisito “solo la bola sola cierra canaleta”.
 - [ ] No activar CLAHE/sharpen sin medir: fueron iguales o peores.
 - [ ] Mantener el gamma 0.65 para luz azul y el mediano 3×3.
 - [ ] Si cambia el comportamiento, actualizar este README y el changelog.
-- [ ] No commitear `cmake-build-*`, `.exe`, `.dll`, `.obj` ni `depuracion/`; sacar del
-      índice los `.obj` y `replay_frames/` que ya están versionados.
+- [ ] No commitear `cmake-build-*`, `.exe`, `.dll`, `.obj` ni `depuracion/`. Los `.obj` y
+      `replay_frames/` ya fueron sacados del índice (`666e12f`); no volver a agregarlos.
 
 ---
 
@@ -609,6 +609,7 @@ requisito “solo la bola sola cierra canaleta”.
 
 | Fecha | Cambio |
 |---|---|
+| 02/12/2026 | Pruebas de funcionamiento con `WIN 20261118 19 16 18 Pro.mp4` (854×480): 19/19 tiros, 18 cambios de turno, **total 97 verificado** con reglas estándar; pausas ≥14 s en 19/19; 0 descartes en partida (los 69 `ok=0` son post-partida, correcto). Evidencia en `pruebas/INFORME.md`. Limpieza de git: fuera del índice los `.obj` y `replay_frames/` (`666e12f`). |
 | 29/11/2026 | Fix del spare (10 + un tiro); totales 49→40 y 69→60. Pausa del primer tiro con 2 s desde la última bola. Gamma 0.65 para luz azul. Cache del tiro 1 para la base del tiro 2. Pausa por barra en el primer tiro. Recompilado y validado con 1848 (68). |
 | 27/11/2026 | Corrección de luz azul: el tinte se mide en color antes de B/N; gamma 0.65; mediano 3×3. |
 | 22/11/2026 | Ajustes de lógica y tiempos (pausas, barra, validador). |
