@@ -140,8 +140,7 @@ std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int a
         if (cajas.empty()) continue;
 
         std::vector<int> idx;
-        cv::dnn::NMSBoxes(cajas, confianzas, umbrales[clase],
-                          clase == 1 ? NMS_PINOS : NMS_THRESHOLD, idx);
+        cv::dnn::NMSBoxes(cajas, confianzas, umbrales[clase], NMS_THRESHOLD, idx);
         for (int k : idx) {
             detecciones.push_back({cajas[k], confianzas[k], clase});
         }

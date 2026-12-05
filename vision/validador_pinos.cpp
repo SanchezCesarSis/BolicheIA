@@ -239,19 +239,6 @@ bool ValidadorPinos::mismoPino(const cv::Rect& a, const cv::Rect& b) {
     if (maxW <= 0.0 || maxH <= 0.0) return false;
 
     const double dx = std::abs(centro(a).x - centro(b).x);
-    // Dos pinos completos, uno detras del otro (p. ej. el 8 detras del 2):
-    // cada caja ya tiene forma de pino y la de atras queda mas arriba por
-    // los dos extremos. No es el mismo pino aunque se solapen mucho.
-    {
-        const cv::Rect& alta = (a.y <= b.y) ? a : b;   // la que empieza mas arriba
-        const cv::Rect& baja = (a.y <= b.y) ? b : a;
-        const double aspA = alta.height / (double)alta.width;
-        const double aspB = baja.height / (double)baja.width;
-        const bool completas = aspA >= 2.6 && aspB >= 2.6;
-        const bool arriba = (baja.y - alta.y) >= 0.12 * maxH &&
-                            (baja.y + baja.height) - (alta.y + alta.height) >= 0.12 * maxH;
-        if (completas && arriba && alta.height <= baja.height * 1.05) return false;
-    }
     const double iouVal = iou(a, b);
     if (iouVal >= 0.55) return true;           // practicamente la misma caja
     if (dx > 0.33 * maxW) return false;        // estan uno al lado del otro
