@@ -26,6 +26,11 @@ inline constexpr float UMBRAL_BARRA = 0.45f;
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
 
+// Diagrama de pinos del tablero: la camara mira desde el foso, asi que el
+// pino 7 (izquierda del jugador) se ve a la DERECHA de la imagen. Si el
+// diagrama sale al reves, cambiar a false.
+inline constexpr bool MAPA_PINOS_ESPEJO = true;
+
 // Seguimiento del tiro (para saber cuando termina y cuantos pinos cayeron)
 inline constexpr int CUADROS_BARRA = 3;          // detecciones de barra para confirmar el barrido
 inline constexpr int64_t MS_VENTANA_BARRA = 1200; // margen para juntar esas detecciones

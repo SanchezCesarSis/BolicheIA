@@ -40,7 +40,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 1. Se abre el tablero fullscreen (prioridad visual).
 2. Se abre la ventana **Configuración - Boliche IA**:
    - cantidad de jugadores (4–8),
-   - nombre de cada jugador (con confirmación).
+   - nombre de cada jugador (solo letras A-Z, máximo 10; con confirmación).
    - `ESC` cancela y arranca con 4 jugadores por defecto.
 3. Se carga el modelo ONNX y se conecta la cámara.
 4. Si la cámara no está disponible, la app **no se cierra**: muestra un aviso y reintenta
@@ -374,6 +374,30 @@ Encima de eso, `componerAviso` aplica estas prioridades:
 Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), salvo el inicio
 de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
 `¡`, por eso los textos van sin ellos.
+
+### 4.13e Tablero rediseñado (version-de-pruebas-3)
+
+`interfaz/tablero.cpp` dibuja el tablero fullscreen (el diseño anterior queda en
+`VentanasJuego::mostrarTableroAnterior`):
+
+- **Encabezado:** `logo.png` (se copia junto al ejecutable) a la izquierda y, a la derecha, la
+  hora y la fecha reales de la PC ("14:27" / "Sabado 5 dic"; sin acentos por Hershey).
+- **Franja de aviso** bajo el encabezado, con "Frame F - Tiro T" a la derecha: ESPERE (rojo),
+  TU TURNO (verde), TIRO EN CURSO (azul), REVISANDO (naranja), confirmación R/ESC (morado) y el
+  resultado. TU TURNO (2 s) y STRIKE / SPARE / N PINOS (2 s) además salen grandes al centro.
+- **Tabla:** la fila en turno es 1.4 veces más alta, más brillante, con barra lima, nombre
+  grande y "EN TURNO"; las demás van apagadas. Strikes en caja lima. Junto a cada total, el
+  **puesto** (1°, 2°...; empates comparten puesto; el 1° relleno).
+- **Pie:** triángulo de pinos visto desde el jugador (7-8-9-10 atrás, el 1 al frente; en pie =
+  blanco con borde lima, caído = solo contorno), "cayeron N" (último tiro) y "N pinos en pie".
+- **Diagrama de pinos (`vision/mapa_pinos.h`):** la IA no numera los pinos. `MapaPinos` aprende
+  solo la posición de cada uno cuando ve los 10 quietos 1.5 s (base de la caja; fila de atrás =
+  más abajo en la imagen) y después asigna cada pino en pie al lugar más cercano. Con
+  `MAPA_PINOS_ESPEJO = true` (configuracion.h) el pino 7 se ve a la derecha de la imagen, como
+  desde el foso; si el diagrama sale al revés, cambiarlo a `false`. Hasta aprender, los
+  círculos salen en gris. No se actualiza durante la pausa de acomodo.
+- **Nombres:** en la configuración solo se aceptan letras A-Z (sin espacios, números, ñ ni
+  acentos), máximo 10.
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
@@ -729,6 +753,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 (b) | **version-de-pruebas-3.** Tablero rediseñado: logo y reloj, franja de aviso con frame/tiro, fila en turno destacada, puesto por total, diagrama de pinos que aprende las posiciones; nombres solo letras, máx. 10 (§4.13e). |
 | 05/12/2026 | **version-de-pruebas-3** (copia de Boliche-2). ESPERE pasa a banda y el marcador reserva su franja; TU TURNO grande 2 s; resultado grande STRIKE / SPARE / N PINOS 2 s; REVISANDO TIRO con casilla naranja; `R` y `ESC` con doble pulsación (§2, §4.13c). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |

@@ -5,6 +5,8 @@
 #include "interfaz/interfaz.h"
 
 #include "configuracion.h"
+#include "interfaz/tablero.h"
+#include "interfaz/texto.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +18,14 @@
 #endif
 
 namespace {
+
+constexpr int MAX_LETRAS_NOMBRE = 10;
+
+// Letra aceptada en un nombre (solo A-Z / a-z), o 0 si no es una letra.
+char letraDeNombre(int tecla) {
+    if ((tecla >= 'a' && tecla <= 'z') || (tecla >= 'A' && tecla <= 'Z')) return (char)tecla;
+    return 0;
+}
 
 constexpr int ANCHO_CAMARA = 1280;
 constexpr int ALTO_CAMARA = 960;
@@ -163,6 +173,9 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
         std::string pregunta;
         std::string contenido;
         std::string ayuda = "ENTER: confirmar    BACKSPACE: borrar    ESC: cancelar";
+        if (paso > 0 && !confirmando)
+            ayuda = "Solo letras, maximo " + std::to_string(MAX_LETRAS_NOMBRE) +
+                    "    ENTER: confirmar    ESC: cancelar";
 
         if (paso == 0) {
             pregunta = "Cantidad de jugadores? (" + std::to_string(MIN_JUGADORES) +
@@ -183,8 +196,8 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
         // Caja de texto
         cv::rectangle(lienzo, cv::Rect(38, 145, ANCHO_CONFIG - 76, 58), CAJA, cv::FILLED);
         cv::rectangle(lienzo, cv::Rect(38, 145, ANCHO_CONFIG - 76, 58), CAJA_BORDE, 2);
-        cv::putText(lienzo, contenido, cv::Point(54, 185), cv::FONT_HERSHEY_SIMPLEX, 0.9,
-                    ACENTO, 2, cv::LINE_AA);
+        ponerTexto(lienzo, contenido, cv::Point(54, 185), cv::FONT_HERSHEY_SIMPLEX, 0.9,
+                   ACENTO, 2);
 
         if (!error.empty()) {
             cv::putText(lienzo, error, cv::Point(40, 238), cv::FONT_HERSHEY_SIMPLEX, 0.7,
@@ -260,10 +273,27 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
             }
             continue;
         }
-        if (tecla >= 32 && tecla < 127) {     // caracter normal
-            texto += (char)tecla;
-            error.clear();
+        if (tecla < 0) continue;
+        if (paso == 0) {
+            // Cantidad de jugadores: solo digitos.
+            if (tecla >= '0' && tecla <= '9' && texto.size() < 2) {
+                texto += (char)tecla;
+                error.clear();
+            }
+            continue;
         }
+        // Nombre: solo letras A-Z, a-z y la ñ / Ñ, maximo MAX_LETRAS_NOMBRE.
+        const char letra = letraDeNombre(tecla);
+        if (letra == 0) {
+            error = "Solo se permiten letras (A-Z), sin espacios ni numeros.";
+            continue;
+        }
+        if ((int)texto.size() >= MAX_LETRAS_NOMBRE) {
+            error = "Maximo " + std::to_string(MAX_LETRAS_NOMBRE) + " letras por nombre.";
+            continue;
+        }
+        texto += letra;
+        error.clear();
     }
 
     cv::destroyWindow(VENTANA_CFG);
@@ -290,6 +320,10 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
     }
 
     lienzoTab_ = cv::Mat(altoTab_, anchoTab_, CV_8UC3, cv::Scalar(120, 24, 24));
+
+    // Logo del encabezado (se copia junto al ejecutable al compilar).
+    logo_ = cv::imread("logo.png", cv::IMREAD_UNCHANGED);
+    if (logo_.empty()) std::cout << "Aviso: no se encontro logo.png (encabezado sin logo)" << std::endl;
 
     // Camara: ventana normal en el monitor principal
     const int ventanaCamW =
@@ -355,22 +389,41 @@ void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande) {
     // Texto lo mas grande posible dentro de la caja.
     const int fuente = cv::FONT_HERSHEY_DUPLEX;
     int base = 0;
-    const cv::Size t1 = cv::getTextSize(aviso.texto, fuente, 1.0, 2, &base);
+    const cv::Size t1 = medirTexto(aviso.texto, fuente, 1.0, 2, &base);
     double escala = std::min(caja.width * 0.90 / std::max(1, t1.width),
                              caja.height * (grande ? 0.40 : 0.55) / std::max(1, t1.height));
     escala = std::max(0.4, escala);
     const int grosor = std::max(2, (int)std::lround(escala * 1.3));
-    const cv::Size t = cv::getTextSize(aviso.texto, fuente, escala, grosor, &base);
+    const cv::Size t = medirTexto(aviso.texto, fuente, escala, grosor, &base);
     const cv::Point pos(caja.x + (caja.width - t.width) / 2,
                         caja.y + (caja.height + t.height) / 2);
-    cv::putText(img, aviso.texto, pos + cv::Point(grosor, grosor), fuente, escala,
-                cv::Scalar(0, 0, 0), grosor, cv::LINE_AA);
-    cv::putText(img, aviso.texto, pos, fuente, escala, cv::Scalar(255, 255, 255), grosor,
-                cv::LINE_AA);
+    ponerTexto(img, aviso.texto, pos + cv::Point(grosor, grosor), fuente, escala,
+               cv::Scalar(0, 0, 0), grosor);
+    ponerTexto(img, aviso.texto, pos, fuente, escala, cv::Scalar(255, 255, 255), grosor);
+}
+
+void VentanasJuego::mostrarTablero(const BowlingGame& juego, const DatosTablero& datos) {
+    if (lienzoTab_.empty()) return;
+    dibujarTablero(lienzoTab_, juego, datos, logo_);
+    // Los avisos grandes (TU TURNO al inicio, STRIKE / SPARE / N PINOS) van
+    // encima, al centro; los demas ya estan en la franja bajo el encabezado.
+    if (datos.aviso.grande) dibujarAviso(lienzoTab_, datos.aviso, true);
+    cv::imshow(ventanaTablero_, lienzoTab_);
 }
 
 void VentanasJuego::mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
                                    const AvisoPista& aviso, bool revisando) {
+    DatosTablero datos;
+    datos.aviso = aviso;
+    datos.revisando = revisando;
+    datos.pinosEnPie = pinosEnPie;
+    datos.ultimoTiro = ultimoTiro;
+    mostrarTablero(juego, datos);
+}
+
+void VentanasJuego::mostrarTableroAnterior(const BowlingGame& juego, int pinosEnPie,
+                                           int ultimoTiro, const AvisoPista& aviso,
+                                           bool revisando) {
     lienzoTab_.setTo(cv::Scalar(120, 24, 24));
 
     cv::Mat tablero = dibujarMarcador(juego, pinosEnPie, ultimoTiro, escalaTablero_, revisando);
@@ -452,8 +505,8 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     const int xTexto = 24, yTexto = 40, dyLinea = 44;
     cv::putText(lienzoCam_, infoIA, cv::Point(xTexto, yTexto), cv::FONT_HERSHEY_SIMPLEX,
                 0.75, cv::Scalar(170, 170, 190), 2);
-    cv::putText(lienzoCam_, infoTurno, cv::Point(xTexto, yTexto + dyLinea),
-                cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
+    ponerTexto(lienzoCam_, infoTurno, cv::Point(xTexto, yTexto + dyLinea),
+               cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
     cv::putText(lienzoCam_, infoPinos, cv::Point(xTexto, yTexto + 2 * dyLinea),
                 cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(0, 255, 255), 2);
     cv::putText(lienzoCam_, infoTiro, cv::Point(xTexto, yTexto + 3 * dyLinea),

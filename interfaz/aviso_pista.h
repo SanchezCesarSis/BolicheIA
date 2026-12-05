@@ -1,6 +1,7 @@
 #pragma once
 
 #include "interfaz/interfaz.h"
+#include "interfaz/texto.h"
 #include "marcador.h"
 
 #include <algorithm>
@@ -81,7 +82,7 @@ public:
                 break;
             }
             case AvisoPista::TU_TURNO:
-                a.texto = "TU TURNO: " + mayusculas(nombre);
+                a.texto = "TU TURNO: " + mayusculasEs(nombre);
                 a.grande = (ahoraMs - estadoDesdeMs_) < MS_TURNO_GRANDE;
                 break;
             case AvisoPista::TIRO_EN_CURSO:
@@ -102,12 +103,6 @@ private:
         estadoDesdeMs_ = ahoraMs;
         candidatoDesdeMs_ = 0;
     }
-    static std::string mayusculas(std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(),
-                       [](unsigned char c) { return (char)std::toupper(c); });
-        return s;
-    }
-
     AvisoPista::Estado estado_ = AvisoPista::NINGUNO;
     AvisoPista::Estado candidato_ = AvisoPista::NINGUNO;
     int64_t candidatoDesdeMs_ = 0;

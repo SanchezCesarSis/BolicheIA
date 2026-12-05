@@ -3,6 +3,7 @@
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
 #include "interfaz/interfaz.h"
+#include "interfaz/tablero.h"
 #include "marcador.h"
 #include "vision/detector_barra.h"
 #include "vision/detector_yolo.h"
@@ -10,6 +11,7 @@
 #include "vision/seguimiento_tiros.h"
 #include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
+#include "vision/mapa_pinos.h"
 
 #include <opencv2/opencv.hpp>
 
@@ -502,6 +504,9 @@ void procesarVideo() {
     // Tiro dudoso (conteo imposible o bola en la pausa): "REVISANDO TIRO..."
     // y la casilla en naranja hasta que se capture, corrija o registre otro.
     bool revisandoTiro = false;
+    // Que pino (1-10) esta en pie, para el diagrama del tablero. Se aprende
+    // solo cuando se ven los 10 pinos quietos.
+    MapaPinos mapaPinos(MAPA_PINOS_ESPEJO);
     // R y ESC se confirman con una segunda pulsacion dentro de 3 s.
     ConfirmacionTecla confirmacion;
     std::string textoConfirmacion;
@@ -770,6 +775,18 @@ void procesarVideo() {
                 }
                 const int64_t ultimaVista = validador.ultimaVistaMs();
                 msUltimoPino = (ultimaVista > 0) ? (ahora - ultimaVista) : -1;
+
+                // Diagrama del tablero: cajas de los pinos validados que la
+                // IA ve ahora mismo.
+                std::vector<cv::Rect> cajasEnPie;
+                for (const ValidadorPinos::Pino& p : validador.pines())
+                    if (p.confirmado && (ahora - p.ultimaVistaIAms) <= MS_CAIDA)
+                        cajasEnPie.push_back(p.box);
+                const bool aprendido = mapaPinos.listo();
+                mapaPinos.actualizar(cajasEnPie, ahora, false);
+                if (!aprendido && mapaPinos.listo())
+                    std::cout << "Diagrama de pinos: posiciones aprendidas (10 pinos a la vista)"
+                              << std::endl;
             }
 
             // Cambios de estado: sirven para ver en consola por que no registra
@@ -986,7 +1003,14 @@ void procesarVideo() {
         const AvisoPista avisoMostrado = avisoEnPantalla(ahoraMs());
         estado.aviso = avisoMostrado;
 
-        ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoMostrado, revisandoTiro);
+        DatosTablero datosTablero;
+        datosTablero.aviso = avisoMostrado;
+        datosTablero.revisando = revisandoTiro;
+        datosTablero.pinosEnPie = pinosEnPie;
+        datosTablero.ultimoTiro = ultimoTiro;
+        datosTablero.mapaListo = mapaPinos.listo();
+        datosTablero.pinos = mapaPinos.estado();
+        ventanas.mostrarTablero(juego, datosTablero);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
                                juego, estado, detector.dispositivo());
         if (contador_cuadros == 1 || contador_cuadros == 30) {

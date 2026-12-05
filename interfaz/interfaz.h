@@ -50,6 +50,8 @@ int altoBandaAviso(int altoImagen);
 // Dibuja el aviso sobre img (tablero o camara).
 void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande);
 
+struct DatosTablero;
+
 struct EstadoVista {
     int pinosEnPie = 0;
     int validando = 0;
@@ -78,6 +80,12 @@ public:
     // (tiro dudoso que el operador debe capturar).
     void mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
                         const AvisoPista& aviso = AvisoPista(), bool revisando = false);
+    // Tablero rediseñado (interfaz/tablero.h): encabezado con logo y reloj,
+    // franja de aviso, tabla con la fila en turno destacada y diagrama de pinos.
+    void mostrarTablero(const BowlingGame& juego, const DatosTablero& datos);
+    // Diseño anterior (marcador.cpp), por si hay que comparar.
+    void mostrarTableroAnterior(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
+                                const AvisoPista& aviso = AvisoPista(), bool revisando = false);
     void mostrarCamara(const cv::Mat& frame,
                        const std::vector<Deteccion>& detecciones,
                        const std::vector<ValidadorPinos::Pino>& pinos,
@@ -95,6 +103,7 @@ private:
     std::string ventanaCamara_;
     cv::Mat lienzoCam_;
     cv::Mat lienzoTab_;
+    cv::Mat logo_;
     cv::Mat vistaCam_;
     int anchoTab_ = 0;
     int altoTab_ = 0;

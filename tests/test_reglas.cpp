@@ -8,6 +8,8 @@
 // Uso: test_reglas.exe  -> imprime cada caso y devuelve 0 si todo pasa.
 
 #include "interfaz/aviso_pista.h"
+#include "interfaz/tablero.h"
+#include "vision/mapa_pinos.h"
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/verificador_acomodo.h"
@@ -420,6 +422,69 @@ void pruebasPantalla() {
     }
 }
 
+void pruebasTablero() {
+    std::printf("\n== Tablero nuevo: puestos, reloj y diagrama de pinos ==\n");
+    std::string m;
+
+    // Puestos por total, con empate.
+    {
+        BowlingGame g({"A", "B", "C", "D"});
+        const int tiros[][2] = {{5, 2}, {9, 0}, {5, 2}, {3, 1}};   // 7, 9, 7, 4
+        for (auto& t : tiros) { g.agregarTiro(t[0], m); g.agregarTiro(t[1], m); }
+        const std::vector<int> p = posicionesPorTotal(g);
+        comprobar(p == std::vector<int>({2, 1, 2, 4}), "Puestos por total (empate comparte)",
+                  std::to_string(p[0]) + " " + std::to_string(p[1]) + " " +
+                      std::to_string(p[2]) + " " + std::to_string(p[3]));
+    }
+
+    // Reloj en espanol sin acentos.
+    {
+        std::tm t{};
+        t.tm_hour = 9; t.tm_min = 5; t.tm_wday = 3; t.tm_mday = 17; t.tm_mon = 11;
+        comprobar(textoHora(t) == "09:05" && textoFecha(t) == "Miercoles 17 dic",
+                  "Hora y fecha del encabezado", textoHora(t) + " / " + textoFecha(t));
+    }
+
+    // Rack visto desde el foso: fila de atras abajo en la imagen y el 7 a la
+    // derecha (espejo). Se aprende con los 10 quietos 1.5 s y luego se ubica
+    // cada pino por cercania.
+    {
+        std::vector<cv::Rect> rack;
+        const int tam[4] = {4, 3, 2, 1};
+        const int yBase[4] = {600, 520, 460, 410};
+        // x crece hacia la derecha; con espejo el pino de mas a la derecha de
+        // cada fila es el de numero menor (7, 4, 2).
+        for (int f = 0; f < 4; ++f)
+            for (int k = 0; k < tam[f]; ++k) {
+                const int x = 640 + (int)((k - (tam[f] - 1) / 2.0) * 120);
+                rack.push_back(cv::Rect(x - 25, yBase[f] - 100, 50, 100));
+            }
+        MapaPinos mapa(true);
+        mapa.actualizar(rack, 1000, false);
+        const bool noAntes = !mapa.listo();
+        mapa.actualizar(rack, 2600, false);
+        const auto pos = mapa.posiciones();
+        const bool siete = pos[6].x > pos[9].x && pos[6].y > pos[0].y;   // 7 a la derecha, abajo
+        // Quedan 7, 10 y 5.
+        std::vector<cv::Rect> quedan;
+        for (int p : {7, 10, 5})
+            quedan.push_back(cv::Rect((int)pos[p - 1].x - 22, (int)pos[p - 1].y - 95, 46, 96));
+        mapa.actualizar(quedan, 3000, false);
+        const auto e = mapa.estado();
+        int enPie = 0;
+        for (int v : e) enPie += (v == 1);
+        const bool ok = e[6] == 1 && e[9] == 1 && e[4] == 1 && enPie == 3;
+        // Durante la pausa el diagrama no cambia.
+        mapa.actualizar({}, 3500, true);
+        const bool pausa = mapa.estado()[6] == 1;
+        comprobar(noAntes && mapa.listo() && siete && ok && pausa,
+                  "Diagrama: aprende el rack y ubica 7, 10 y 5",
+                  std::string("aprende=") + (mapa.listo() ? "si" : "no") + " espejo=" +
+                      (siete ? "ok" : "X") + " enPie=" + std::to_string(enPie) +
+                      " pausa=" + (pausa ? "ok" : "X"));
+    }
+}
+
 void pruebasAcomodo() {
     std::printf("\n== Verificacion tras el acomodo ==\n");
 
@@ -615,6 +680,7 @@ int main() {
     pruebasTiroNulo();
     pruebasTurnoYAviso();
     pruebasPantalla();
+    pruebasTablero();
     pruebasAcomodo();
     pruebasCorreccion();
     pruebasMarcador();
