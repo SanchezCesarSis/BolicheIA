@@ -313,10 +313,15 @@ void VentanasJuego::ajustarEscala(int filasMarcador) {
     const double anchoBaseMarcador = 1040.0;
     const double altoBaseMarcador = 121.0 + 86.0 * filasMarcador_;
     escalaTablero_ = (anchoTab_ - 32.0) / anchoBaseMarcador;
-    const double escalaPorAlto = (altoTab_ - 32.0) / altoBaseMarcador;
+    // Se reserva abajo la franja de la banda de avisos (ESPERE, TU TURNO...)
+    // para que nunca tape el marcador.
+    const double escalaPorAlto =
+        (altoTab_ - altoBandaAviso(altoTab_) - 32.0) / altoBaseMarcador;
     if (escalaPorAlto < escalaTablero_) escalaTablero_ = escalaPorAlto;
     if (escalaTablero_ <= 0.0) escalaTablero_ = 1.0;
 }
+
+int altoBandaAviso(int altoImagen) { return std::max(40, altoImagen / 11); }
 
 void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande) {
     if (img.empty() || aviso.estado == AvisoPista::NINGUNO || aviso.texto.empty()) return;
@@ -326,12 +331,18 @@ void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande) {
         case AvisoPista::ESPERE: color = cv::Scalar(30, 30, 200); break;          // rojo
         case AvisoPista::TU_TURNO: color = cv::Scalar(40, 170, 40); break;        // verde
         case AvisoPista::TIRO_EN_CURSO: color = cv::Scalar(190, 110, 20); break;  // azul
+        case AvisoPista::REVISANDO: color = cv::Scalar(0, 120, 230); break;       // naranja
+        case AvisoPista::STRIKE: color = cv::Scalar(0, 165, 215); break;          // dorado
+        case AvisoPista::SPARE: color = cv::Scalar(40, 170, 40); break;           // verde
+        case AvisoPista::RESULTADO: color = cv::Scalar(190, 110, 20); break;      // azul
+        case AvisoPista::CONFIRMAR: color = cv::Scalar(140, 40, 140); break;      // morado
         default: return;
     }
     const bool grande = permitirGrande && aviso.grande;
     const int W = img.cols, H = img.rows;
+    const int banda = altoBandaAviso(H);
     cv::Rect caja = grande ? cv::Rect(W / 10, (int)(H * 0.36), W * 8 / 10, (int)(H * 0.24))
-                           : cv::Rect(0, H - std::max(40, H / 11), W, std::max(40, H / 11));
+                           : cv::Rect(0, H - banda, W, banda);
     caja &= cv::Rect(0, 0, W, H);
     if (caja.width <= 0 || caja.height <= 0) return;
 
@@ -359,12 +370,14 @@ void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande) {
 }
 
 void VentanasJuego::mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
-                                   const AvisoPista& aviso) {
+                                   const AvisoPista& aviso, bool revisando) {
     lienzoTab_.setTo(cv::Scalar(120, 24, 24));
 
-    cv::Mat tablero = dibujarMarcador(juego, pinosEnPie, ultimoTiro, escalaTablero_);
+    cv::Mat tablero = dibujarMarcador(juego, pinosEnPie, ultimoTiro, escalaTablero_, revisando);
     const int xTablero = (anchoTab_ - tablero.cols) / 2;
-    const int yTablero = std::max(0, (altoTab_ - tablero.rows) / 2);   // centrado
+    // Centrado en el espacio libre sobre la banda de avisos.
+    const int altoLibre = altoTab_ - altoBandaAviso(altoTab_);
+    const int yTablero = std::max(0, (altoLibre - tablero.rows) / 2);
     if (xTablero >= 0 && yTablero >= 0 && xTablero + tablero.cols <= anchoTab_ &&
         yTablero + tablero.rows <= altoTab_) {
         tablero.copyTo(lienzoTab_(cv::Rect(xTablero, yTablero, tablero.cols, tablero.rows)));
