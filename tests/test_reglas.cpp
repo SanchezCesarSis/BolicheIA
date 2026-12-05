@@ -227,6 +227,59 @@ void pruebasSinBola() {
     }
 }
 
+void pruebasTiroNulo() {
+    std::printf("\n== Tiro nulo + ciclo de la maquina (caso jugador d, 04/12) ==\n");
+
+    // La bola pasa sin tocar nada; 3 s despues el deck se lleva los 10
+    // pinos. Antes: strike (10). Ahora: tiro nulo (0).
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 90; ++i) sim.cuadro(10);   // 3 s sin caida
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 0, "Nulo: la maquina levanta los pinos 3 s despues",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0, antes 10)");
+    }
+
+    // Igual, pero lo que tapa los pinos es la barra.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 90; ++i) sim.cuadro(10);
+        for (int i = 0; i < 30 && sim.registrado < 0; ++i) sim.cuadro(0, false, true, 0, 2000);
+        comprobar(sim.registrado == 0, "Nulo: la barra tapa los pinos 3 s despues",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0)");
+    }
+
+    // Nulo y la pausa del primer tiro empieza antes de que se vea la caida:
+    // al terminar la pausa se registra 0, no 10.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 70; ++i) sim.cuadro(10);
+        sim.pausa = true;
+        for (int i = 0; i < 420; ++i) sim.cuadro(0);
+        sim.pausa = false;
+        sim.cuadro(10);
+        comprobar(sim.registrado == 0, "Nulo con pausa del primer tiro",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0)");
+    }
+
+    // Strike real con pinos que tardan 1.5 s en caer: sigue siendo strike.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 45; ++i) sim.cuadro(10);
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 10, "Strike real, caida 1.5 s despues de la bola",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+}
+
 void pruebasAcomodo() {
     std::printf("\n== Verificacion tras el acomodo ==\n");
 
@@ -419,6 +472,7 @@ int main() {
     pruebasSeguimiento();
     pruebasCasosLimite();
     pruebasSinBola();
+    pruebasTiroNulo();
     pruebasAcomodo();
     pruebasCorreccion();
     pruebasMarcador();

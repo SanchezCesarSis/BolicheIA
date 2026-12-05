@@ -324,6 +324,20 @@ los pinos unos cuadros antes de ser detectada y la IA puede ver pinos de la máq
 Caso real (04/12, jugador b): caen 6, quedan 4, la bola no se detecta; la barra tapa los pinos
 y aparece un pino de la máquina → se registraban **9**. Ahora: **6**.
 
+### 4.13b Ventana bola → caída: tiro nulo y ciclo de la máquina (Boliche-2)
+
+Tras un tiro nulo la máquina igual hace su ciclo (baja el deck, levanta los pinos, pasa la
+barra): para la cámara los pinos "desaparecen" con el tiro en curso y antes se contaba strike.
+Caso real (04/12, jugador d, frame 2): nulo registrado como **X** y el segundo tiro (7) quedó en
+la ficha del jugador siguiente.
+
+Regla: con la bola en juego, una caída solo cuenta si **empieza** dentro de
+`MS_VENTANA_BOLA_CAIDA = 2500 ms` desde la última bola confirmada. Si empieza después, es la
+máquina: el tiro se registra como **0** (`[caida tardia: la maquina, tiro nulo]` en consola).
+Aplica al registro por caída, al cierre por barra y al registro al terminar la pausa.
+Costo: un pino que "baila" y cae solo más de 2.5 s después de la bola, sin que cayera ningún
+otro antes, no cuenta. Ajustar el valor con videos si hace falta.
+
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
 Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
@@ -678,6 +692,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
 | 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |
 | 04/12/2026 (b) | **Boliche-2.** Tiro manual avisa al seguimiento (sin doble registro); cache del 2.º tiro con el jugador correcto y también en tiros manuales; tiro pendiente se registra al terminar la pausa; `R` reinicia validador y detector de barra; aviso de bola durante la pausa (§4.3, §4.4, §4.12). |
