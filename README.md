@@ -1,6 +1,6 @@
 # BolicheIA — Estado actual del proyecto
 
-> **Última actualización:** 04/12/2026 (rama `Boliche-2`)
+> **Última actualización:** 05/12/2026 (rama `Boliche-2`)
 > **Repositorio:** <https://github.com/SanchezCesarSis/BolicheIA> (rama `main`)
 > **Binario verificado:** `cmake-build-debug/Boliche_inteligente.exe` (29/11/2026 19:29)
 > **Estado:** funcional en pruebas con video; validación en pista real pendiente.
@@ -357,6 +357,24 @@ Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), sa
 de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
 `¡`, por eso los textos van sin ellos.
 
+### 4.13d Canaleta (0 pinos) sin bola vista (Boliche-2)
+
+Antes un 0 solo se registraba si la IA veía la bola en 2+ cuadros seguidos; en la canaleta la
+bola pasa rápido o va tapada, la barra bajaba con `Barrido sin tiro` y el tiro se perdía (el
+siguiente tiro se contaba como el primero). Ahora:
+
+- **Ciclo de barra sin bola = 0.** La máquina solo baja la barra si pasó una bola. Si la barra
+  se confirma (3 detecciones en 1.2 s), no cayó ningún pino y la escena estaba lista al llegar
+  la barra (rack quieto 1.5 s y nada registrado, pausa ni tiro manual en los últimos
+  `MS_ESCENA_LISTA` = 3 s), se registra 0 con aviso en el HUD ("si no hubo tiro, corrige
+  con C"). Una barra suelta (1–2 cuadros), la barra al arrancar la app o justo tras la pausa
+  no registran.
+- **Barrido sin tiro no es caída.** Si una barra no cierra ningún tiro, se olvida la última
+  medida: el hueco que deja al irse ya no se registra como tiro sin bola (registraba 3 en vez
+  de 0 en un 2.º tiro).
+- **Cierre rápido en el 2.º tiro.** Con la bola fuera de escena 1.2 s y el conteo quieto, basta
+  una detección de barra aunque los pinos sigan a la vista.
+
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
 Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
@@ -711,6 +729,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 | **Boliche-2.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |

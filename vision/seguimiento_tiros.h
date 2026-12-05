@@ -56,6 +56,12 @@ public:
     // Un conteo es "foto estable" tras este tiempo sin cambiar.
     static constexpr int64_t MS_FOTO_ESTABLE = 600;
 
+    // Canaleta sin bola vista: la maquina solo baja la barra cuando pasa una
+    // bola. Si la barra hace su ciclo (confirmada) sin que caiga ningun pino,
+    // con la escena lista para tirar (rack quieto y sin registro ni pausa en
+    // los ultimos MS_ESCENA_LISTA), el tiro se registra como 0.
+    static constexpr int64_t MS_ESCENA_LISTA = 3000;
+
     // Actualiza el estado con el cuadro actual.
     // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
     // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
@@ -104,6 +110,10 @@ public:
     // pendiente durante ella). La aplicacion no abre otra pausa por el.
     bool registroAlReanudar() const { return registroAlReanudar_; }
 
+    // true si el ultimo registro fue una canaleta deducida del ciclo de la
+    // barra, sin ver la bola. La aplicacion avisa al operador (tecla C).
+    bool registroSinBola() const { return registroSinBola_; }
+
     // Vuelve al estado inicial (partida nueva).
     void reiniciar();
 
@@ -151,6 +161,9 @@ private:
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa
     int64_t inicioCaidaMs_ = 0;        // cuando empezo a bajar el conteo del tiro
+    int64_t escenaDesdeMs_ = 0;        // ultimo registro / fin de pausa / tiro manual
+    bool barraEnEscenaLista_ = false;  // la barra llego con el rack quieto y listo
+    bool registroSinBola_ = false;     // ultimo registro: canaleta por ciclo de barra
     bool cierreNuevo_ = false;
     std::string cierreTexto_;
 };

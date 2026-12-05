@@ -776,6 +776,11 @@ void procesarVideo() {
                 if (registrarConCache(juego, cache, pinosCaidos, false, mensaje)) {
                     ultimoTiro = pinosCaidos;
                     alertaHUD.clear();
+                    if (seguimiento.registroSinBola()) {
+                        alertaHUD = "Canaleta (0) por el ciclo de la barra, sin ver la bola. "
+                                    "Si no hubo tiro, corrige con C";
+                        std::cout << "AVISO: " << alertaHUD << std::endl;
+                    }
                     if (seguimiento.registroAlReanudar()) {
                         // El tiro se cerro al terminar la pausa: la maquina
                         // ya recoloco los pinos, no se abre otra pausa.
