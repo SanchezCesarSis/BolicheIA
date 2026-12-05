@@ -485,6 +485,84 @@ void pruebasTablero() {
     }
 }
 
+void pruebasCanaleta() {
+    std::printf("\n== Canaleta (0 pinos) con bola no vista o barra intermitente ==\n");
+
+    // 1.er tiro, la IA no ve la bola: la barra hace su ciclo sin caida -> 0.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);                      // escena lista (> 3 s)
+        for (int i = 0; i < 60; ++i) sim.cuadro(10, false, true);
+        comprobar(sim.registrado == 0 && sim.s.registroSinBola(),
+                  "Canaleta sin bola vista (1.er tiro)",
+                  "registrado=" + std::to_string(sim.registrado));
+    }
+    // Bola vista en 1 solo cuadro (no arma el tiro): igual es 0.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        sim.cuadro(10, true);
+        sim.quieto(10, 60);
+        for (int i = 0; i < 60; ++i) sim.cuadro(10, false, true);
+        comprobar(sim.registrado == 0, "Canaleta con bola en 1 cuadro",
+                  "registrado=" + std::to_string(sim.registrado));
+    }
+    // 2.o tiro con 3 en pie, bola vista, barra intermitente (1 cuadro cada
+    // 0.66 s) y los pinos a la vista: cierra con una deteccion -> 0.
+    {
+        Simulador sim;
+        sim.maxEnPie = 3;
+        sim.pieCache = 3;
+        sim.quieto(3, 60);
+        sim.bola(3);
+        sim.quieto(3, 90);
+        for (int i = 0; i < 200 && sim.registrado < 0; ++i) sim.cuadro(3, false, i % 20 == 0);
+        comprobar(sim.registrado == 0, "Canaleta en 2.o tiro con barra intermitente",
+                  "registrado=" + std::to_string(sim.registrado));
+    }
+    // 2.o tiro sin bola vista: la barra barre los 3 que quedaban. Es 0, no 3.
+    {
+        Simulador sim;
+        sim.maxEnPie = 3;
+        sim.pieCache = 3;
+        sim.quieto(3, 150);
+        int primero = -1, despues = -1;
+        for (int i = 0; i < 300; ++i) {
+            const int v = (i < 30) ? 3 : 0;
+            const int r = sim.cuadro(v, false, i < 60, -1, v > 0 ? 0 : 2000);
+            if (r >= 0) {
+                if (primero < 0) primero = r;
+                else despues = r;
+                sim.pausa = true;                 // la app abre la pausa de acomodo
+            }
+        }
+        comprobar(primero == 0 && despues < 0, "Barrido del 2.o tiro sin bola: 0 (no 3)",
+                  "registro=" + std::to_string(primero) + " extra=" + std::to_string(despues));
+    }
+    // Falsos positivos de barra: no registran.
+    {
+        Simulador a;
+        a.quieto(10, 150);
+        a.cuadro(10, false, true);                // 1 cuadro suelto
+        a.cuadro(10, false, true);                // 2 cuadros
+        a.quieto(10, 100);
+        Simulador b;                              // barra justo al arrancar
+        for (int i = 0; i < 60; ++i) b.cuadro(10, false, true);
+        b.quieto(10, 100);
+        Simulador c;                              // barra 1 s tras la pausa
+        c.pausa = true;
+        c.quieto(10, 30);
+        c.pausa = false;
+        c.quieto(10, 30);
+        for (int i = 0; i < 60; ++i) c.cuadro(10, false, true);
+        comprobar(a.registrado < 0 && b.registrado < 0 && c.registrado < 0,
+                  "Barra sin ciclo completo o escena no lista: no registra",
+                  "suelta=" + std::to_string(a.registrado) + " arranque=" +
+                      std::to_string(b.registrado) + " trasPausa=" +
+                      std::to_string(c.registrado));
+    }
+}
+
 void pruebasAcomodo() {
     std::printf("\n== Verificacion tras el acomodo ==\n");
 
@@ -681,6 +759,7 @@ int main() {
     pruebasTurnoYAviso();
     pruebasPantalla();
     pruebasTablero();
+    pruebasCanaleta();
     pruebasAcomodo();
     pruebasCorreccion();
     pruebasMarcador();

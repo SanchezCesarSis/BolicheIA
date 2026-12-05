@@ -398,6 +398,23 @@ de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tie
   círculos salen en gris. No se actualiza durante la pausa de acomodo.
 - **Nombres:** en la configuración solo se aceptan letras A-Z (sin espacios, números, ñ ni
   acentos), máximo 10.
+### 4.13d Canaleta (0 pinos) sin bola vista (Boliche-2)
+
+Antes un 0 solo se registraba si la IA veía la bola en 2+ cuadros seguidos; en la canaleta la
+bola pasa rápido o va tapada, la barra bajaba con `Barrido sin tiro` y el tiro se perdía (el
+siguiente tiro se contaba como el primero). Ahora:
+
+- **Ciclo de barra sin bola = 0.** La máquina solo baja la barra si pasó una bola. Si la barra
+  se confirma (3 detecciones en 1.2 s), no cayó ningún pino y la escena estaba lista al llegar
+  la barra (rack quieto 1.5 s y nada registrado, pausa ni tiro manual en los últimos
+  `MS_ESCENA_LISTA` = 3 s), se registra 0 con aviso en el HUD ("si no hubo tiro, corrige
+  con C"). Una barra suelta (1–2 cuadros), la barra al arrancar la app o justo tras la pausa
+  no registran.
+- **Barrido sin tiro no es caída.** Si una barra no cierra ningún tiro, se olvida la última
+  medida: el hueco que deja al irse ya no se registra como tiro sin bola (registraba 3 en vez
+  de 0 en un 2.º tiro).
+- **Cierre rápido en el 2.º tiro.** Con la bola fuera de escena 1.2 s y el conteo quieto, basta
+  una detección de barra aunque los pinos sigan a la vista.
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
@@ -753,6 +770,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 (c) | **Boliche-2, traído a version-de-pruebas-3.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 05/12/2026 (b) | **version-de-pruebas-3.** Tablero rediseñado: logo y reloj, franja de aviso con frame/tiro, fila en turno destacada, puesto por total, diagrama de pinos que aprende las posiciones; nombres solo letras, máx. 10 (§4.13e). |
 | 05/12/2026 | **version-de-pruebas-3** (copia de Boliche-2). ESPERE pasa a banda y el marcador reserva su franja; TU TURNO grande 2 s; resultado grande STRIKE / SPARE / N PINOS 2 s; REVISANDO TIRO con casilla naranja; `R` y `ESC` con doble pulsación (§2, §4.13c). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
