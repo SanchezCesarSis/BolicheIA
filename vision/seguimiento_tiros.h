@@ -43,6 +43,14 @@ public:
     static constexpr int64_t MS_TIRO_POR_CAIDA = 10000;
     static constexpr int64_t MS_RACK_ESTABLE = 1500;
 
+    // Caida sin bola registrada al momento (sin esperar la barra): minimo de
+    // pinos caidos y tiempo quieto del conteo.
+    static constexpr int MIN_CAIDA_SIN_BOLA = 2;
+    static constexpr int64_t MS_ESTABLE_SIN_BOLA = 1500;
+
+    // Un conteo es "foto estable" tras este tiempo sin cambiar.
+    static constexpr int64_t MS_FOTO_ESTABLE = 600;
+
     // Actualiza el estado con el cuadro actual.
     // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
     // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
@@ -103,6 +111,7 @@ private:
     bool enBarrido_ = false;          // la barra confirmo el tiro actual
     bool bolaVista_ = false;          // se vio la bola desde el ultimo barrido
     int pinosAntes_ = 0;              // tope de pinos en pie (10, cache o rack)
+    int ultimoEstable_ = -1;          // ultimo conteo quieto MS_FOTO_ESTABLE
     int vistosRack_ = 0;              // maximo de pinos VISTOS desde el ultimo
                                        // tiro: base medida de los caidos
     int ultimoSinBarra_ = -1;         // ultimo conteo medido sin la barra

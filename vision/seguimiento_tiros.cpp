@@ -62,6 +62,7 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // La maquina recoloco los pinos: lo visto antes de la pausa ya no
         // sirve. La base medida se reconstruye con lo que la IA vea ahora.
         vistosRack_ = 0;
+        ultimoEstable_ = -1;
         pieAntesBarra_ = -1;
         ultimoCambioSinBarraMs_ = ahoraMs;
         ultimaCaidaMs_ = 0;
@@ -111,6 +112,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                 ultimoSinBarra_ = ahoraCuenta;
                 ultimoCambioSinBarraMs_ = ahoraMs;
             }
+        }
+        // Ultimo conteo que se mantuvo quieto MS_FOTO_ESTABLE: es la foto que
+        // vale si la barra entra sin bola en juego (la barra puede tapar los
+        // pinos unos cuadros antes de que el detector la reconozca).
+        if (!hayBarra && ultimoSinBarra_ >= 0 &&
+            (ahoraMs - ultimoCambioSinBarraMs_) >= MS_FOTO_ESTABLE) {
+            ultimoEstable_ = ultimoSinBarra_;
         }
 
         // La bola sigue en escena: la foto de "lo que queda antes de la
@@ -214,6 +222,24 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
             const int caidos = baseMedida - ahoraCuenta;
             return registrarCaidos(caidos, ahoraCuenta, ahoraMs);
         }
+
+        // Caida SIN bola: la IA no vio la bola (rapida o tapada) pero el
+        // conteo bajo de golpe despues de un rack estable y se quedo quieto.
+        // Se registra sin esperar la barra, con la misma regla de vistos
+        // antes - vistos despues. Se exigen MIN_CAIDA_SIN_BOLA pinos: un solo
+        // pino que deja de verse puede ser un parpadeo de la IA; ese caso
+        // sigue esperando la barra.
+        const bool caidaSinBolaReciente =
+            (ultimaCaidaMs_ > 0) && (ahoraMs - ultimaCaidaMs_ <= MS_TIRO_POR_CAIDA);
+        if (!puntosRegistrados_ && !tiroEnCurso_ && !hayBarra && !barraReciente &&
+            caidaSinBolaReciente && pinosAntes_ > 0 &&
+            (baseMedida - ahoraCuenta) >= MIN_CAIDA_SIN_BOLA &&
+            (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_SIN_BOLA) {
+            const int caidos = baseMedida - ahoraCuenta;
+            const int r = registrarCaidos(caidos, ahoraCuenta, ahoraMs);
+            cierreTexto_ += " [sin bola detectada]";
+            return r;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -226,7 +252,14 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // Foto de lo que queda ANTES de que la barredora toque los pinos:
         // es la referencia para no sumar como puntos lo que tumbe la barra.
         const bool visiblesBarra = (msUltimoPino >= 0) && (msUltimoPino <= MS_CAIDA);
-        pieAntesBarra_ = visiblesBarra ? ahoraCuenta : ultimoSinBarra_;
+        if (!tiroEnCurso_ && ultimoEstable_ >= 0) {
+            // Sin bola en juego: lo que se ve al detectar la barra puede estar
+            // ya tapado por ella (o incluir pinos de la maquina). Vale el
+            // ultimo conteo que estuvo quieto antes de que llegara.
+            pieAntesBarra_ = ultimoEstable_;
+        } else {
+            pieAntesBarra_ = visiblesBarra ? ahoraCuenta : ultimoSinBarra_;
+        }
     }
     barraPresente_ = hayBarra;
 
@@ -391,6 +424,7 @@ void SeguimientoTiros::tiroManual(int64_t ahoraMs, int enPieEsperado) {
     pendienteDesdeMs_ = 0;
     pinosAntes_ = enPieEsperado;
     vistosRack_ = 0;
+    ultimoEstable_ = -1;
     ultimoSinBarra_ = -1;
     pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
@@ -415,6 +449,7 @@ int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahor
     pinosAntes_ = enPieDespues;
     ultimoSinBarra_ = enPieDespues;
     vistosRack_ = enPieDespues;
+    ultimoEstable_ = enPieDespues;
     pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
@@ -448,6 +483,7 @@ void SeguimientoTiros::confirmarCambio(int64_t ahoraMs) {
     pinosAntes_ = countAlRegistrar_;
     ultimoSinBarra_ = countAlRegistrar_;
     vistosRack_ = countAlRegistrar_;
+    ultimoEstable_ = countAlRegistrar_;
     pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
@@ -478,6 +514,7 @@ void SeguimientoTiros::reiniciar() {
     bolaCuadros_ = 0;
     pinosAntes_ = 0;
     vistosRack_ = 0;
+    ultimoEstable_ = -1;
     ultimoSinBarra_ = -1;
     pieAntesBarra_ = -1;
     cuadrosBarra_ = 0;
