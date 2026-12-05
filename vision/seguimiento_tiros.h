@@ -48,6 +48,11 @@ public:
     static constexpr int MIN_CAIDA_SIN_BOLA = 2;
     static constexpr int64_t MS_ESTABLE_SIN_BOLA = 1500;
 
+    // Los pinos que tumba la bola empiezan a caer dentro de esta ventana desde
+    // la ultima bola vista. Una caida que empieza despues es la maquina
+    // (deck/barra tras un tiro nulo) y no cuenta como pinos del jugador.
+    static constexpr int64_t MS_VENTANA_BOLA_CAIDA = 2500;
+
     // Un conteo es "foto estable" tras este tiempo sin cambiar.
     static constexpr int64_t MS_FOTO_ESTABLE = 600;
 
@@ -104,6 +109,7 @@ public:
 
 private:
     void aviso(const std::string& texto, int64_t ahoraMs);
+    bool caidaDentroDeVentana() const;
     int registrarCaidos(int caidos, int enPieDespues, int64_t ahoraMs);
     void confirmarCambio(int64_t ahoraMs);
 
@@ -144,6 +150,7 @@ private:
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa
+    int64_t inicioCaidaMs_ = 0;        // cuando empezo a bajar el conteo del tiro
     bool cierreNuevo_ = false;
     std::string cierreTexto_;
 };
