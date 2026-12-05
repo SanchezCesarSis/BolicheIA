@@ -8,6 +8,11 @@
 
 // NMS por clase (asi la caja de la bola no elimina la de un pino)
 inline constexpr float NMS_THRESHOLD = 0.4f;
+// NMS de los pinos: mas alto que el general. Un pino de la fila de atras
+// queda detras de uno de adelante (el 8 detras del 2) y sus cajas se enciman
+// mas del 40%: con 0.4 el detector borraba la del pino tapado. Las cajas
+// duplicadas de un mismo pino las junta el validador (mismoPino).
+inline constexpr float NMS_PINOS = 0.6f;
 
 // Con la GPU dedicada la inferencia tarda ~10 ms: se puede detectar en cada cuadro
 inline constexpr int PROCESAR_CADA_N_CUADROS = 1;

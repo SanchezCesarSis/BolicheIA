@@ -12,6 +12,7 @@
 #include "vision/mapa_pinos.h"
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
+#include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
 
 #include <cstdio>
@@ -563,6 +564,76 @@ void pruebasCanaleta() {
     }
 }
 
+// Rack visto de frente (camara elevada): fila del fondo (7-10) arriba y mas
+// chica. Cada pino de atras queda casi detras de uno de adelante (8 tras 2,
+// 9 tras 3, 5 tras 1). Devuelve las cajas en orden de pino 1..10.
+std::vector<cv::Rect> rackDeFrente(double W, double H, double baseAtras, double baseFrente,
+                                   double altoFrente, double altoAtras, double sep) {
+    std::vector<cv::Rect> v;
+    for (int f = 0; f < 4; ++f) {
+        const int n = f + 1;
+        const double t = f / 3.0;
+        const double base = baseFrente + (baseAtras - baseFrente) * t;
+        const double alto = altoFrente + (altoAtras - altoFrente) * t;
+        const double esc = alto / altoFrente;
+        for (int k = 0; k < n; ++k) {
+            const double cx = W / 2 + (k - (n - 1) / 2.0) * sep * esc;
+            const double w = alto / 3.4;
+            v.push_back(cv::Rect((int)(cx - w / 2), (int)(base - alto), (int)w, (int)alto));
+        }
+    }
+    return v;
+}
+
+int contarValidados(const std::vector<std::vector<cv::Rect>>& cuadros) {
+    ValidadorPinos v;
+    int n = 0;
+    int64_t t = 1000;
+    for (int i = 0; i < 60; ++i) {
+        n = v.actualizar(cuadros[i % cuadros.size()], t);
+        t += 33;
+    }
+    return n;
+}
+
+void pruebasValidador() {
+    std::printf("\n== Validador: pino de atras tapado por uno de adelante ==\n");
+    const double W = 1280, H = 720;
+    // Tres alturas de camara: con la camara baja las cajas se enciman mas.
+    const double camaras[3][5] = {{0.41, 0.80, 0.50, 0.33, 0.105},
+                                  {0.41, 0.70, 0.48, 0.36, 0.10},
+                                  {0.43, 0.62, 0.50, 0.42, 0.10}};
+    const char* nombres[3] = {"alta", "media", "baja"};
+    for (int c = 0; c < 3; ++c) {
+        const double* g = camaras[c];
+        const auto rack = rackDeFrente(W, H, g[0] * H, g[1] * H, g[2] * H, g[3] * H, g[4] * W);
+        const int n = contarValidados({rack});
+        comprobar(n == 10, std::string("Rack de frente, camara ") + nombres[c] + ": 10 pinos",
+                  "validados=" + std::to_string(n) + " (antes se juntaban 8-2, 9-3, 5-1)");
+        // Pinos 2 y 8 solos (el 8 justo detras del 2): son dos.
+        const int dos = contarValidados({{rack[1], rack[7]}});
+        comprobar(dos == 2, std::string("Pino 8 detras del 2, camara ") + nombres[c],
+                  "validados=" + std::to_string(dos));
+    }
+
+    // Lo que SI es el mismo pino se sigue juntando.
+    const cv::Rect pino(500, 200, 90, 300);
+    struct Caso { const char* nombre; std::vector<std::vector<cv::Rect>> cuadros; int esperado; };
+    const std::vector<Caso> casos = {
+        {"Pino + su mitad superior", {{pino, cv::Rect(500, 200, 90, 150)}}, 1},
+        {"Dos mitades apiladas", {{cv::Rect(500, 200, 90, 150), cv::Rect(502, 350, 88, 150)}}, 1},
+        {"Pino + su cabeza (60% alto)", {{pino, cv::Rect(505, 200, 80, 180)}}, 1},
+        {"Temblor de la caja (5-10%)",
+         {{pino}, {cv::Rect(505, 185, 88, 300)}, {cv::Rect(495, 170, 92, 302)}}, 1},
+        {"Dos vecinos lado a lado", {{pino, cv::Rect(600, 200, 90, 300)}}, 2},
+    };
+    for (const Caso& k : casos) {
+        const int n = contarValidados(k.cuadros);
+        comprobar(n == k.esperado, std::string("Validador: ") + k.nombre,
+                  "validados=" + std::to_string(n) + " esperado=" + std::to_string(k.esperado));
+    }
+}
+
 void pruebasAcomodo() {
     std::printf("\n== Verificacion tras el acomodo ==\n");
 
@@ -759,6 +830,7 @@ int main() {
     pruebasTurnoYAviso();
     pruebasPantalla();
     pruebasTablero();
+    pruebasValidador();
     pruebasCanaleta();
     pruebasAcomodo();
     pruebasCorreccion();

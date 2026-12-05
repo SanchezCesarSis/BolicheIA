@@ -258,6 +258,16 @@ umbrales “de luz azul” quedan como camino alternativo si algún día se acti
 El NMS se hace **por clase**. Si fuera global, la caja de la bola podría eliminar la de un
 pino y se contarían menos pinos.
 
+
+**Pino de atrás tapado (version-de-pruebas-3, 05/12/2026).** Desde la cámara, el 8 queda justo
+detrás del 2 (igual el 9 detrás del 3 y el 5 detrás del 1) y sus cajas se enciman:
+- El NMS de los pinos sube a `NMS_PINOS = 0.6` (bola y barra siguen con 0.4) para que el
+  detector no borre la caja del pino tapado.
+- `ValidadorPinos::mismoPino` ya no junta dos cajas que son **pinos completos** (alto/ancho
+  ≥ 2.6) cuando la de arriba sale más arriba por los dos extremos (≥ 12% del alto) y no es más
+  alta que la otra: es el pino de atrás, no "la otra mitad" del de adelante. Antes la regla de
+  mitades apiladas los unía y el conteo saltaba 10 → 9 (falso tiro caído). Mitades, cabeza
+  sola y temblor del mismo pino se siguen juntando (`test_reglas`, sección Validador).
 ### 4.9 Reglas de puntuación
 
 - **Strike:** 10 + los dos tiros siguientes.
@@ -443,6 +453,7 @@ pino). No aplica a un strike: tras un strike la máquina pone un rack nuevo.
 | Constante | Valor | Significado |
 |---|---:|---|
 | `NMS_THRESHOLD` | 0.4 | IoU del NMS por clase |
+| `NMS_PINOS` | 0.6 | IoU del NMS solo para pinos (el pino tapado de atrás no se borra) |
 | `PROCESAR_CADA_N_CUADROS` | 1 | Inferencia en cada cuadro (GPU) |
 | `CLASES` | 3 | bola, pino, barra |
 | `UMBRAL_BOLA` | 0.08 | Bola (normal) |
@@ -770,6 +781,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 (d) | **version-de-pruebas-3.** El pino 8 (detrás del 2) ya no se junta con el 2 en el validador ni lo borra el NMS (`NMS_PINOS` 0.6); evita el falso tiro caído (§4.8). |
 | 05/12/2026 (c) | **Boliche-2, traído a version-de-pruebas-3.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 05/12/2026 (b) | **version-de-pruebas-3.** Tablero rediseñado: logo y reloj, franja de aviso con frame/tiro, fila en turno destacada, puesto por total, diagrama de pinos que aprende las posiciones; nombres solo letras, máx. 10 (§4.13e). |
 | 05/12/2026 | **version-de-pruebas-3** (copia de Boliche-2). ESPERE pasa a banda y el marcador reserva su franja; TU TURNO grande 2 s; resultado grande STRIKE / SPARE / N PINOS 2 s; REVISANDO TIRO con casilla naranja; `R` y `ESC` con doble pulsación (§2, §4.13c). |

@@ -67,7 +67,8 @@ add_executable(test_reglas
         tests/test_reglas.cpp
         marcador.cpp
         interfaz/tablero.cpp
-        vision/seguimiento_tiros.cpp)
+        vision/seguimiento_tiros.cpp
+        vision/validador_pinos.cpp)
 target_include_directories(test_reglas PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_reglas ${OpenCV_LIBS})
 
