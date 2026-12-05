@@ -45,6 +45,16 @@ public:
     // (frame con un solo tiro, sin strike). Se usa cuando, tras el acomodo de
     // la maquina, quedan mas pinos en pie de los que el marcador esperaba.
     bool corregirPrimerTiro(int nuevo, std::string& mensaje);
+
+    // Corrige el ULTIMO tiro registrado (tecla C). Valida las reglas del
+    // frame con el valor nuevo y ajusta el turno si el frame cambia de estado
+    // (p. ej. un strike falso 10 -> 9 devuelve el turno al mismo jugador para
+    // su segundo tiro). Como es el ultimo tiro, nadie ha tirado despues.
+    bool corregirUltimoTiro(int nuevo, std::string& mensaje);
+    bool hayUltimoTiro() const { return ultimoJugador_ >= 0; }
+    int ultimoJugador() const { return ultimoJugador_; }
+    int ultimoFrame() const { return ultimoFrame_; }
+    int ultimoIndice() const { return ultimoIndice_; }
     const Jugador& jugadorActual() const;
     int indiceJugadorActual() const;
     bool juegoTerminado() const;
@@ -58,6 +68,9 @@ private:
     bool terminado_ = false;
     bool cambioPendiente_ = false;   // puntos registrados, falta la barra
     int framePendiente_ = -1;        // frame del tiro registrado
+    int ultimoJugador_ = -1;         // posicion del ultimo tiro registrado
+    int ultimoFrame_ = -1;
+    int ultimoIndice_ = -1;
 };
 
 std::string formatearTiros(const std::vector<int>& tiros);

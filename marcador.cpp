@@ -148,6 +148,7 @@ void BowlingGame::reiniciar(const std::vector<std::string>& nombres) {
     terminado_ = false;
     cambioPendiente_ = false;
     framePendiente_ = -1;
+    ultimoJugador_ = ultimoFrame_ = ultimoIndice_ = -1;
 }
 
 bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
@@ -164,6 +165,9 @@ bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
     if (!error.empty()) return false;
 
     framePendiente_ = j.frameActual();
+    ultimoJugador_ = actual_;
+    ultimoFrame_ = framePendiente_;
+    ultimoIndice_ = (int)j.frames[framePendiente_].size();
     j.registrarTiro(pinos);
     cambioPendiente_ = true;
     error.clear();
@@ -217,6 +221,51 @@ bool BowlingGame::corregirPrimerTiro(int nuevo, std::string& mensaje) {
     mensaje = "Primer tiro corregido: " + std::to_string(f[0]) + " -> " +
               std::to_string(nuevo);
     f[0] = nuevo;
+    return true;
+}
+
+bool BowlingGame::corregirUltimoTiro(int nuevo, std::string& mensaje) {
+    if (ultimoJugador_ < 0) { mensaje = "No hay tiro para corregir"; return false; }
+    if (nuevo < 0 || nuevo > 10) { mensaje = "Valor fuera de 0-10"; return false; }
+    Jugador& j = jugadores_[ultimoJugador_];
+    std::vector<int>& f = j.frames[ultimoFrame_];
+    if (ultimoIndice_ >= (int)f.size()) { mensaje = "No hay tiro para corregir"; return false; }
+    const int anterior = f[ultimoIndice_];
+    if (anterior == nuevo) { mensaje = "El tiro ya vale " + std::to_string(nuevo); return false; }
+
+    // Se repiten los tiros del frame con el valor nuevo sobre un jugador de
+    // prueba: si alguna regla falla, la correccion se rechaza.
+    std::vector<int> prueba = f;
+    prueba[ultimoIndice_] = nuevo;
+    Jugador tmp(j.nombre);
+    for (int i = 0; i < ultimoFrame_; ++i) tmp.frames[i] = j.frames[i];
+    for (int t : prueba) {
+        if (tmp.frameActual() != ultimoFrame_) {
+            mensaje = "Invalido: con " + std::to_string(nuevo) + " el frame no admite ese tiro";
+            return false;
+        }
+        const std::string error = tmp.validarTiro(t);
+        if (!error.empty()) { mensaje = error; return false; }
+        tmp.registrarTiro(t);
+    }
+    f[ultimoIndice_] = nuevo;
+
+    // Turno: si hay un cambio pendiente, confirmarCambioTurno() ya decidira
+    // con el frame corregido. Si no, se recoloca aqui.
+    if (!cambioPendiente_) {
+        if (j.frameNecesitaTiro(ultimoFrame_)) {
+            // El frame vuelve a necesitar tiro (strike falso): le toca otra vez.
+            actual_ = ultimoJugador_;
+            terminado_ = false;
+        } else if (actual_ == ultimoJugador_) {
+            // El frame quedo completo (p. ej. 7 -> 10): pasa al siguiente.
+            framePendiente_ = ultimoFrame_;
+            cambioPendiente_ = true;
+            confirmarCambioTurno();
+        }
+    }
+    mensaje = "Tiro corregido (" + j.nombre + ", frame " + std::to_string(ultimoFrame_ + 1) +
+              "): " + std::to_string(anterior) + " -> " + std::to_string(nuevo);
     return true;
 }
 

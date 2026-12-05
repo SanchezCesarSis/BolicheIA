@@ -486,6 +486,12 @@ void procesarVideo() {
     VerificadorAcomodo verificador;
     bool pausaPrevia = false;
 
+    // Tecla C: corregir el ultimo tiro registrado. Tras C se espera el valor
+    // (0-9 o T = 10). ESC cancela la correccion (no cierra la app).
+    bool modoCorreccion = false;
+    int64_t correccionDesdeMs = 0;
+    constexpr int64_t MS_CORRECCION = 10000;
+
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
     auto volcarCapturaDebug = [&](const char* motivo) {
@@ -930,9 +936,66 @@ void procesarVideo() {
         }
 
         const int tecla = ventanas.esperarTecla(1);
+
+        // ----------------------------------------------------------
+        // Modo correccion (tecla C): la siguiente tecla es el valor nuevo
+        // del ultimo tiro. Se atiende antes que el resto de las teclas.
+        // ----------------------------------------------------------
+        if (modoCorreccion) {
+            int valor = -1;
+            if (tecla >= '0' && tecla <= '9') valor = tecla - '0';
+            else if (tecla == 't' || tecla == 'T') valor = 10;
+
+            if (tecla == 27 || (ahoraMs() - correccionDesdeMs) > MS_CORRECCION) {
+                modoCorreccion = false;
+                alertaHUD = "Correccion cancelada";
+                std::cout << alertaHUD << std::endl;
+            } else if (valor >= 0) {
+                modoCorreccion = false;
+                const int jug = juego.ultimoJugador();
+                const int fr = juego.ultimoFrame();
+                const int idx = juego.ultimoIndice();
+                std::string mensaje;
+                if (juego.corregirUltimoTiro(valor, mensaje)) {
+                    ultimoTiro = valor;
+                    // Cache: si se corrigio un primer tiro y el frame sigue
+                    // esperando el segundo, el tope pasa a lo que queda.
+                    const Jugador& j = juego.jugadores()[jug];
+                    if (idx == 0 && j.frameActual() == fr && j.numeroTiro() == 2) {
+                        cache.pie = j.pinosEnPieEsperados();
+                        cache.frame = fr;
+                        cache.jugador = jug;
+                    } else if (idx == 0) {
+                        cache.limpiar();
+                    }
+                    // La vision toma el nuevo tope y olvida lo que tuviera armado.
+                    seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+                    verificador.cancelar();
+                }
+                alertaHUD = mensaje;
+                std::cout << mensaje << std::endl;
+            }
+            continue;
+        }
+
         if (tecla == 27) { salir = true; break; } // ESC para salir
 
-        if (tecla == 'r' || tecla == 'R') {
+        if (tecla == 'c' || tecla == 'C') {
+            if (juego.hayUltimoTiro()) {
+                modoCorreccion = true;
+                correccionDesdeMs = ahoraMs();
+                const Jugador& j = juego.jugadores()[juego.ultimoJugador()];
+                const int actual =
+                    j.frames[juego.ultimoFrame()][juego.ultimoIndice()];
+                alertaHUD = "CORRECCION: ultimo tiro de " + j.nombre + " (frame " +
+                            std::to_string(juego.ultimoFrame() + 1) + ") = " +
+                            std::to_string(actual) +
+                            ". Teclea el valor correcto (0-9, T=10) o ESC";
+            } else {
+                alertaHUD = "No hay tiro para corregir";
+            }
+            std::cout << alertaHUD << std::endl;
+        } else if (tecla == 'r' || tecla == 'R') {
             juego.reiniciar(nombres);
             seguimiento.reiniciar();
             ignorarPinosHastaMs = 0;
@@ -950,6 +1013,7 @@ void procesarVideo() {
             avisoBolaEnPausa = false;
             verificador.cancelar();
             pausaPrevia = false;
+            modoCorreccion = false;
             pausaMaquina = false;
             ultimoTiro = -1;
             alertaHUD.clear();
