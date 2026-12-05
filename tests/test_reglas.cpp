@@ -297,14 +297,14 @@ void pruebasTurnoYAviso() {
                   "turno de " + g.jugadorActual().nombre + " (esperado Sait)");
     }
 
-    // Secuencia del aviso: pausa -> ESPERE grande con cuenta; fin de pausa y
-    // pinos quietos 1 s -> TU TURNO grande 3 s, luego pequeno; bola -> TIRO.
+    // Secuencia del aviso: pausa -> ESPERE en banda con cuenta; fin de pausa
+    // y pinos quietos 1 s -> TU TURNO grande 2 s, luego banda; bola -> TIRO.
     {
         CalculadorAviso c;
         int64_t t = 0;
         AvisoPista a;
         a = c.actualizar(t, false, "Sait", true, 9000, false, false, -1);
-        const bool espere = a.estado == AvisoPista::ESPERE && a.grande &&
+        const bool espere = a.estado == AvisoPista::ESPERE && !a.grande &&   // banda
                             a.texto.find("(9 s)") != std::string::npos;
         t += 9000;
         a = c.actualizar(t, false, "Sait", false, 0, false, false, 10);
@@ -325,6 +325,98 @@ void pruebasTurnoYAviso() {
                       (sigueEspere ? "ok" : "X") + " turno=" + (turno ? "ok" : "X") +
                       " pequeno=" + (pequeno ? "ok" : "X") + " parpadeo=" +
                       (sinParpadeo ? "ok" : "X") + " tiro=" + (tiro ? "ok" : "X"));
+    }
+}
+
+void pruebasPantalla() {
+    std::printf("\n== Resultado grande, REVISANDO TIRO y confirmacion de R / ESC ==\n");
+    std::string m;
+
+    // Tipo del ultimo tiro: frames 1-9 y frame 10 (el rack se repone).
+    {
+        struct Caso { std::vector<int> tiros; TipoResultado tipo; int pinos; const char* nombre; };
+        const std::vector<Caso> casos = {
+            {{10}, TipoResultado::STRIKE, 10, "strike"},
+            {{7, 3}, TipoResultado::SPARE, 3, "spare 7/3"},
+            {{0, 10}, TipoResultado::SPARE, 10, "spare 0/10 (no es strike)"},
+            {{8}, TipoResultado::PINOS, 8, "8 pinos"},
+            {{6, 2}, TipoResultado::PINOS, 2, "abierto 6-2"},
+            {{0}, TipoResultado::PINOS, 0, "0 pinos"},
+        };
+        for (const Caso& c : casos) {
+            BowlingGame g({"Ana"});
+            for (int v : c.tiros) g.agregarTiro(v, m);
+            int p = -1;
+            const TipoResultado t = tipoUltimoTiro(g, p);
+            comprobar(t == c.tipo && p == c.pinos, std::string("Resultado: ") + c.nombre,
+                      "pinos=" + std::to_string(p));
+        }
+        // Frame 10: X X X / X 5 5 (spare) / 5 5 X (strike) / X 4 3.
+        struct Caso10 { std::vector<int> tiros; TipoResultado tipo; const char* nombre; };
+        const std::vector<Caso10> casos10 = {
+            {{10, 10, 10}, TipoResultado::STRIKE, "frame 10: X X X"},
+            {{10, 5, 5}, TipoResultado::SPARE, "frame 10: X 5 /"},
+            {{5, 5, 10}, TipoResultado::STRIKE, "frame 10: 5 / X"},
+            {{10, 4, 3}, TipoResultado::PINOS, "frame 10: X 4 3"},
+        };
+        for (const Caso10& c : casos10) {
+            BowlingGame g({"Ana"});
+            for (int i = 0; i < 9; ++i) { g.agregarTiro(0, m); g.agregarTiro(0, m); }
+            for (int v : c.tiros) g.agregarTiro(v, m);
+            int p = -1;
+            const TipoResultado t = tipoUltimoTiro(g, p);
+            comprobar(t == c.tipo, c.nombre, "pinos=" + std::to_string(p));
+        }
+    }
+
+    // Textos del resultado.
+    {
+        const AvisoPista x = avisoResultado(TipoResultado::STRIKE, 10);
+        const AvisoPista s = avisoResultado(TipoResultado::SPARE, 3);
+        const AvisoPista p8 = avisoResultado(TipoResultado::PINOS, 8);
+        const AvisoPista p1 = avisoResultado(TipoResultado::PINOS, 1);
+        comprobar(x.texto == "STRIKE!" && s.texto == "SPARE!" && p8.texto == "8 PINOS" &&
+                      p1.texto == "1 PINO" && x.grande && p8.grande,
+                  "Textos del resultado grande", x.texto + " / " + s.texto + " / " + p8.texto);
+    }
+
+    // Prioridades: confirmacion > resultado > REVISANDO (solo sobre ESPERE) > base.
+    {
+        AvisoPista espere;
+        espere.estado = AvisoPista::ESPERE;
+        espere.texto = "ESPERE";
+        AvisoPista turno;
+        turno.estado = AvisoPista::TU_TURNO;
+        turno.texto = "TU TURNO: ANA";
+        const AvisoPista res = avisoResultado(TipoResultado::STRIKE, 10);
+        const bool a = componerAviso(espere, "", &res, false).estado == AvisoPista::STRIKE;
+        const bool b = componerAviso(espere, "", nullptr, true).estado == AvisoPista::REVISANDO;
+        const bool c = componerAviso(turno, "", nullptr, true).estado == AvisoPista::TU_TURNO;
+        const bool d = componerAviso(espere, "Presiona R", &res, true).estado ==
+                       AvisoPista::CONFIRMAR;
+        const bool e = componerAviso(espere, "", nullptr, false).estado == AvisoPista::ESPERE;
+        comprobar(a && b && c && d && e, "Prioridad de avisos",
+                  std::string("resultado>espere=") + (a ? "ok" : "X") +
+                      " revisando=" + (b ? "ok" : "X") + " turno_visible=" + (c ? "ok" : "X") +
+                      " confirmacion=" + (d ? "ok" : "X") + " base=" + (e ? "ok" : "X"));
+    }
+
+    // Confirmacion de R / ESC.
+    {
+        ConfirmacionTecla c;
+        const bool primera = !c.pulsar('r', 0) && c.activa(100) &&
+                             c.texto().find("reiniciar") != std::string::npos;
+        const bool segunda = c.pulsar('R', 1500);          // r y R valen igual
+        const bool tarde = !c.pulsar(27, 0) && !c.pulsar(27, 3500) && c.activa(3600);
+        c.otraTecla();
+        const bool cancelada = !c.activa(3700) && !c.pulsar(27, 3800);
+        const bool mezcla = !c.pulsar('r', 3900);           // ESC y luego R: no confirma
+        comprobar(primera && segunda && tarde && cancelada && mezcla,
+                  "Confirmacion de R / ESC (doble pulsacion en 3 s)",
+                  std::string("primera=") + (primera ? "ok" : "X") + " segunda=" +
+                      (segunda ? "ok" : "X") + " tarde=" + (tarde ? "ok" : "X") +
+                      " cancelada=" + (cancelada ? "ok" : "X") + " mezcla=" +
+                      (mezcla ? "ok" : "X"));
     }
 }
 
@@ -522,6 +614,7 @@ int main() {
     pruebasSinBola();
     pruebasTiroNulo();
     pruebasTurnoYAviso();
+    pruebasPantalla();
     pruebasAcomodo();
     pruebasCorreccion();
     pruebasMarcador();

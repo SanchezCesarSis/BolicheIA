@@ -1,6 +1,6 @@
 # BolicheIA — Estado actual del proyecto
 
-> **Última actualización:** 04/12/2026 (rama `Boliche-2`)
+> **Última actualización:** 05/12/2026 (rama `version-de-pruebas-3`)
 > **Repositorio:** <https://github.com/SanchezCesarSis/BolicheIA> (rama `main`)
 > **Binario verificado:** `cmake-build-debug/Boliche_inteligente.exe` (29/11/2026 19:29)
 > **Estado:** funcional en pruebas con video; validación en pista real pendiente.
@@ -50,8 +50,8 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 
 | Tecla | Acción |
 |---|---|
-| `ESC` | Salir |
-| `R` | Reiniciar la partida con los mismos jugadores |
+| `ESC` `ESC` | Salir (doble pulsación en 3 s; la primera solo avisa) |
+| `R` `R` | Reiniciar la partida con los mismos jugadores (doble pulsación en 3 s) |
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
@@ -342,16 +342,34 @@ Aplica al registro por caída, al cierre por barra y al registro al terminar la 
 Costo: un pino que "baila" y cae solo más de 2.5 s después de la bola, sin que cayera ningún
 otro antes, no cuenta. Ajustar el valor con videos si hace falta.
 
-### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2)
+### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2, ajustado en version-de-pruebas-3)
 
 `CalculadorAviso` (`interfaz/aviso_pista.h`) decide un aviso que se dibuja en el **tablero**
-(recuadro grande al centro) y en la ventana de la cámara (banda inferior):
+y en la ventana de la cámara (allí siempre como banda inferior). En el tablero la franja de
+la banda queda **reservada**: el marcador se escala y centra en el espacio de arriba, así
+ninguna banda lo tapa (`altoBandaAviso`).
 
 | Estado | Cuándo | Cómo se ve |
 |---|---|---|
-| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | grande, con cuenta regresiva de la pausa |
-| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 3 s, luego banda abajo |
+| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | banda abajo con cuenta regresiva de la pausa |
+| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 2 s, luego banda abajo |
 | TIRO EN CURSO (azul) | la bola armó el tiro | banda abajo |
+
+Encima de eso, `componerAviso` aplica estas prioridades:
+
+1. **Confirmación de `R` / `ESC`** (banda morada): "Presiona R otra vez para reiniciar la
+   partida" / "Presiona ESC otra vez para salir". Hay que repetir la tecla en 3 s
+   (`ConfirmacionTecla`); otra tecla o el tiempo cancelan. `ESC` dentro de la corrección
+   (`C`) sigue cancelando la corrección sin pedir confirmación.
+2. **Resultado del tiro** (grande, 2 s, `MS_RESULTADO`) al registrar por visión o teclado:
+   "STRIKE!" (dorado), "SPARE!" (verde) o "N PINOS" (azul). `tipoUltimoTiro` cuenta los
+   pinos en pie antes del tiro (en el frame 10 el rack se repone): 0 y luego 10 es spare.
+3. **REVISANDO TIRO...** (banda naranja) en lugar de ESPERE cuando hay un tiro dudoso
+   (conteo imposible descartado o bola durante la pausa); el frame en curso del jugador
+   actual se resalta en naranja en el tablero. Si ya toca tirar, se ve TU TURNO / TIRO EN
+   CURSO y la casilla sigue resaltada. Se quita al capturar el tiro con el teclado, al
+   corregir con `C`, al registrarse el siguiente tiro o con `R`.
+4. ESPERE / TU TURNO / TIRO EN CURSO.
 
 Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), salvo el inicio
 de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
@@ -711,6 +729,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 | **version-de-pruebas-3** (copia de Boliche-2). ESPERE pasa a banda y el marcador reserva su franja; TU TURNO grande 2 s; resultado grande STRIKE / SPARE / N PINOS 2 s; REVISANDO TIRO con casilla naranja; `R` y `ESC` con doble pulsación (§2, §4.13c). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
