@@ -177,10 +177,18 @@ Con 1 s, la barra podía aparecer mientras los pinos todavía estaban cayendo y 
 congelaba el conteo antes de registrar la caída (tiro contado como 0). Con 2 s la caída ya
 se registró (`MS_ESTABLE_CAIDA`).
 
+Si aun así la pausa empieza con un tiro armado sin registrar y la barra no llega a cerrarlo,
+**al terminar la pausa el tiro se registra** con la foto tomada antes del barrido
+(`registroAlReanudar()`), y no se abre otra pausa. Antes ese tiro se borraba sin aviso.
+Si la bola aparece **durante** la pausa (2+ cuadros), la consola y el HUD avisan que ese tiro
+no se cuenta solo y hay que ingresarlo con el teclado.
+
 ### 4.4 Segundo tiro: el cache del primero es un tope
 
-Después del primer tiro se guarda `cachePiePrimerTiro = pinosEnPieEsperados()` (lo que dejó
-el tiro: 1–9 en tiro abierto). En el segundo tiro del **mismo jugador y frame** ese valor es el
+Después del primer tiro se guarda en `CachePrimerTiro` (`marcador.h`) lo que dejó el tiro
+(1–9 en tiro abierto), con `registrarConCache()`. Antes de anotarlo se confirma el cambio de
+turno pendiente, así el cache queda con el **jugador que tiró** aunque la barra no se haya
+visto (antes quedaba con el jugador anterior). También se anota en los tiros manuales. En el segundo tiro del **mismo jugador y frame** ese valor es el
 **tope** de pinos en pie, no la base del cálculo: los caídos se miden igual que en cualquier
 tiro (§4.5). El cache se invalida al cambiar de jugador/frame o al terminar el segundo tiro.
 
@@ -285,7 +293,17 @@ Si la bola no se detecta (por ejemplo, un tiro que falla y la máquina barre el 
 canaleta no se registra y el frame puede quedar abierto. La app evita contar un spare falso,
 pero no cierra el frame por un barrido sin bola. Es un caso límite conocido (video 1839).
 
-### 4.12 Confirmación de la barra
+### 4.12 Tiros manuales
+
+Las teclas `0`–`9`/`T` registran el tiro, avanzan el turno, actualizan el cache y llaman a
+`SeguimientoTiros::tiroManual()`: el tiro que la visión tuviera armado o una caída sin
+estabilizar se olvidan, para que la cámara **no registre el mismo tiro otra vez**. El tiro
+manual no abre la pausa de 14 s.
+
+`R` reinicia la partida y además limpia el validador de pinos, el detector de barra, la
+última bola y los avisos.
+
+### 4.13 Confirmación de la barra
 
 - Normalmente: **3 detecciones** de barra dentro de una ventana de **1.2 s**.
 - Cierre rápido: **1 detección** si el tiro está en curso o ya hay puntos registrados, los
@@ -582,7 +600,8 @@ cmake-build-debug\test_reglas.exe
 
 Simula tiros cuadro a cuadro sobre `SeguimientoTiros` (IA ve 10/10, 7/10, 9/10, segundo tiro
 con cache, parpadeos, canaleta, cierre por barra) y partidas completas del marcador (300, 190,
-0, regresión 1848 = 68, conteos imposibles). Devuelve 0 si todo pasa. **No sustituye** la
+0, regresión 1848 = 68, conteos imposibles) y casos límite (tiro manual sin doble registro,
+tiro pendiente al terminar la pausa, cache con cambio de turno pendiente). Devuelve 0 si todo pasa. **No sustituye** la
 validación con videos (§8.7).
 
 > El harness y los tests viven hoy fuera del repositorio (carpeta temporal de desarrollo).
@@ -628,6 +647,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 04/12/2026 (b) | **Boliche-2.** Tiro manual avisa al seguimiento (sin doble registro); cache del 2.º tiro con el jugador correcto y también en tiros manuales; tiro pendiente se registra al terminar la pausa; `R` reinicia validador y detector de barra; aviso de bola durante la pausa (§4.3, §4.4, §4.12). |
 | 04/12/2026 | **Rama Boliche-2.** Caídos = pinos vistos antes − vistos después; el 10 y el cache del primer tiro pasan a ser solo tope (§4.4, §4.5). Conteos imposibles se descartan con aviso en el HUD en vez de ajustarse al máximo (§4.10). Nuevo target `test_reglas` (§8.8). **Pendiente:** revalidar con los videos 1748 y 1848 y el harness. |
 | 02/12/2026 | Pruebas de funcionamiento con `WIN 20261118 19 16 18 Pro.mp4` (854×480): 19/19 tiros, 18 cambios de turno, **total 97 verificado** con reglas estándar; pausas ≥14 s en 19/19; 0 descartes en partida (los 69 `ok=0` son post-partida, correcto). Evidencia en `pruebas/INFORME.md`. Limpieza de git: fuera del índice los `.obj` y `replay_frames/` (`666e12f`). |
 | 29/11/2026 | Fix del spare (10 + un tiro); totales 49→40 y 69→60. Pausa del primer tiro con 2 s desde la última bola. Gamma 0.65 para luz azul. Cache del tiro 1 para la base del tiro 2. Pausa por barra en el primer tiro. Recompilado y validado con 1848 (68). |

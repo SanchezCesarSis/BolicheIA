@@ -35,11 +35,13 @@ struct Simulador {
 
     // Un cuadro: "vistos" son los pinos que la IA ve ahora (rack y conteo
     // corto iguales, como cuando la escena esta quieta).
+    bool pausa = false;   // pausa de acomodo de la aplicacion
+
     int cuadro(int vistos, bool bola = false, bool barra = false, int rack = -1,
                int64_t msUltimoPino = 0) {
         t += 33;
         const int r = s.actualizar(vistos, bola, barra, t, rack >= 0 ? rack : vistos, vistos,
-                                   msUltimoPino, maxEnPie, false, pieCache);
+                                   msUltimoPino, maxEnPie, pausa, pieCache);
         if (r >= 0 && registrado < 0) registrado = r;
         return r;
     }
@@ -127,6 +129,67 @@ void pruebasSeguimiento() {
     }
 }
 
+void pruebasCasosLimite() {
+    std::printf("\n== Casos limite del flujo ==\n");
+
+    // Tiro manual con una caida aun sin estabilizar: la vision no debe
+    // registrarlo despues (antes se sumaba dos veces).
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 10; ++i) sim.cuadro(4);   // cae, aun no estable
+        sim.s.tiroManual(sim.t, 4);                    // el operador teclea 6
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(4);
+        comprobar(sim.registrado < 0, "Tiro manual: la vision no lo registra otra vez",
+                  "registro de la vision=" + std::to_string(sim.registrado) + " (esperado ninguno)");
+    }
+
+    // Pausa del primer tiro iniciada antes de que la caida se estabilice y
+    // la barra no cierra el tiro: al terminar la pausa se registra.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        for (int i = 0; i < 10; ++i) sim.cuadro(6);   // caen 4, aun no estable
+        sim.pausa = true;
+        for (int i = 0; i < 420; ++i) sim.cuadro(6);  // ~14 s de pausa sin barra
+        sim.pausa = false;
+        sim.cuadro(10);                                // la maquina ya recoloco
+        comprobar(sim.registrado == 4 && sim.s.registroAlReanudar(),
+                  "Tiro pendiente al terminar la pausa",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 4, antes se perdia)");
+    }
+
+    // Cache del primer tiro con la barra no vista: el cambio de turno queda
+    // pendiente y el siguiente jugador tira. El cache debe ser del jugador
+    // que tiro (B), no del anterior (A).
+    {
+        BowlingGame g({"A", "B"});
+        CachePrimerTiro cache;
+        std::string m;
+        registrarConCache(g, cache, 10, false, m);   // A: strike, barra no vista
+        registrarConCache(g, cache, 7, false, m);    // B: primer tiro (7)
+        g.confirmarCambioTurno();                    // ahora si se ve la barra
+        const int tope = cache.pieParaTiroActual(g);
+        comprobar(cache.jugador == 1 && tope == 3,
+                  "Cache con cambio de turno pendiente",
+                  "cache de jugador " + std::to_string(cache.jugador) + ", tope " +
+                      std::to_string(tope) + " (esperado jugador 1, tope 3)");
+    }
+
+    // Cache tambien en tiros manuales.
+    {
+        BowlingGame g({"A", "B"});
+        CachePrimerTiro cache;
+        std::string m;
+        registrarConCache(g, cache, 6, true, m);
+        const int tope = cache.pieParaTiroActual(g);
+        comprobar(tope == 4, "Cache tras primer tiro manual",
+                  "tope " + std::to_string(tope) + " (esperado 4)");
+    }
+}
+
 // ------------------------------------------------------------------
 // Marcador
 // ------------------------------------------------------------------
@@ -200,6 +263,7 @@ void pruebasMarcador() {
 
 int main() {
     pruebasSeguimiento();
+    pruebasCasosLimite();
     pruebasMarcador();
     std::printf("\n%s: %d fallo(s)\n", fallos == 0 ? "TODO OK" : "HAY FALLOS", fallos);
     return fallos == 0 ? 0 : 1;
