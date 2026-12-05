@@ -56,6 +56,13 @@ inline constexpr int64_t MS_CAIDA = 450;
 // parpadeos de la deteccion). El rack solo crece, nunca se resta.
 inline constexpr int64_t MS_RACK = 1200;
 
+// Base minima de un pino en pie, como fraccion del alto del cuadro. Lo que
+// queda mas arriba es fondo o maquina. 0.39 es el valor validado con los
+// videos (fila trasera ~0.41 a 1080p). Con la camara del foso actual los
+// pinos del deck de la maquina quedan en ~0.42 y la fila trasera real en
+// ~0.49-0.54: ahi conviene BOLICHEIA_PINO_BASE_MIN=0.45.
+inline constexpr double PINO_BASE_MIN = 0.39;
+
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 4;
 inline constexpr int MAX_JUGADORES = 8;

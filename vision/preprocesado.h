@@ -30,6 +30,10 @@ bool detectarBarra(const cv::Mat& bgr, cv::Rect& barra, const InfoGris& info);
 // "pinos fantasma" que YOLO inventa sobre la pista vacia o en la maquina.
 bool cajaPinoPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro);
 
+// Fraccion del alto por encima de la cual la base de una caja no puede ser un
+// pino en pie (fondo, maquina). PINO_BASE_MIN o BOLICHEIA_PINO_BASE_MIN.
+double limiteBasePino();
+
 // Caja compatible con la bola: proporcion casi cuadrada y tamano razonable.
 // Aplica despues de bajar el umbral de confianza de la bola, para que una
 // caja enorme o una franja alargada no armen un tiro.

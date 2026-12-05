@@ -1,7 +1,11 @@
 #include "vision/preprocesado.h"
 
+#include "configuracion.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <iostream>
 
 InfoGris analizarGris(const cv::Mat& bgr, bool forzarBlancoYNegro) {
     InfoGris info;
@@ -176,6 +180,25 @@ bool detectarBarra(const cv::Mat& bgr, cv::Rect& barra, const InfoGris& info) {
     return false;
 }
 
+double limiteBasePino() {
+    // Se lee una sola vez. BOLICHEIA_PINO_BASE_MIN permite subir el limite
+    // en instalaciones donde la maquina (pinos en el deck) queda mas abajo en
+    // la imagen. Con la camara del foso actual: fila trasera real ~0.49-0.54,
+    // pinos de la maquina ~0.42 -> se recomienda 0.45.
+    static const double limite = [] {
+        double v = PINO_BASE_MIN;
+        if (const char* t = std::getenv("BOLICHEIA_PINO_BASE_MIN")) {
+            char* fin = nullptr;
+            const double x = std::strtod(t, &fin);
+            if (fin != t && x > 0.0 && x < 0.95) v = x;
+        }
+        std::cout << "Filtro de pinos: base minima " << v << " del alto del cuadro"
+                  << std::endl;
+        return v;
+    }();
+    return limite;
+}
+
 bool cajaPinoPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro) {
     if (anchoCuadro <= 0 || altoCuadro <= 0) return false;
     if (caja.width <= 0 || caja.height <= 0) return false;
@@ -204,7 +227,7 @@ bool cajaPinoPlausible(const cv::Rect& caja, int anchoCuadro, int altoCuadro) {
     // limite anterior (42%) los descartaba aunque YOLO los viera con 0.8 de
     // confianza. Se deja un margen para el temblor de la caja; por encima
     // del 39% ya es fondo/maquina, no un pino en pie.
-    if (caja.y + caja.height < 0.39 * altoCuadro) return false;
+    if (caja.y + caja.height < limiteBasePino() * altoCuadro) return false;
     return true;
 }
 
