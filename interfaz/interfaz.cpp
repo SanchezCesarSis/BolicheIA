@@ -389,7 +389,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) infoIA += " | B/N ON (morfologia)";
     if (realceVista) infoIA += " | luz azul: vista realzada";
 
-    cv::Rect franja(0, 0, ANCHO_CAMARA, 304);
+    cv::Rect franja(0, 0, ANCHO_CAMARA, estado.alerta.empty() ? 304 : 348);
     cv::Mat zona = lienzoCam_(franja);
     cv::Mat oscuro(zona.size(), CV_8UC3, cv::Scalar(8, 10, 14));
     cv::addWeighted(oscuro, 0.62, zona, 0.38, 0, zona);
@@ -432,6 +432,10 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
         cv::putText(lienzoCam_, "Esperando bola o caida de pinos",
                     cv::Point(xTexto, yTexto + 4 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
                     0.8, cv::Scalar(140, 140, 150), 2);
+    }
+    if (!estado.alerta.empty()) {
+        cv::putText(lienzoCam_, estado.alerta, cv::Point(xTexto, yTexto + 6 * dyLinea),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(60, 60, 255), 2);
     }
     if (estado.hayBarra) {
         cv::putText(lienzoCam_, "BARRA DETECTADA: cambio de tiro",

@@ -37,6 +37,7 @@ struct EstadoVista {
     bool cambioPendiente = false;
     bool pausaMaquina = false;
     bool luzAzul = false;
+    std::string alerta;   // aviso al operador (vacio = sin aviso)
 };
 
 // Ventanas del juego: tablero fullscreen y camara en ventana normal.

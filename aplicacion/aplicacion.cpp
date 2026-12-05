@@ -473,6 +473,10 @@ void procesarVideo() {
     // dispara a mitad del tiro de la bola, sino cuando la barra queda sola.
     int64_t ultimaBolaAppMs = -1000000;
 
+    // Aviso para el operador (p. ej. conteo imposible descartado). Se borra
+    // al registrar el siguiente tiro, automatico o manual.
+    std::string alertaHUD;
+
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
     auto volcarCapturaDebug = [&](const char* motivo) {
@@ -742,8 +746,9 @@ void procesarVideo() {
                 const int marcoJugador = juego.indiceJugadorActual();
                 if (registrarPuntos(juego, pinosCaidos, mensaje)) {
                     ultimoTiro = pinosCaidos;
-                    // Cache del primer tiro: lo que queda en pie se usa como
-                    // base del segundo tiro (caidos = cache - deteccion).
+                    // Cache del primer tiro: lo que queda en pie es el TOPE
+                    // del segundo tiro (los caidos se miden con lo que la IA
+                    // ve antes y despues, sin pasar de este tope).
                     if (eraPrimerTiro) {
                         const int pie = juego.pinosEnPieEsperados();
                         cachePiePrimerTiro = (pie >= 0) ? pie : -1;
@@ -753,10 +758,16 @@ void procesarVideo() {
                         cachePiePrimerTiro = -1;
                     }
                     ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
+                    alertaHUD.clear();
                     std::cout << mensaje << " (pausa de acomodo "
                               << (MS_PAUSA_MAQUINA / 1000) << " s)" << std::endl;
                 } else {
-                    std::cout << mensaje << std::endl;
+                    // Conteo imposible: no se toca el marcador. El tiro si
+                    // ocurrio, asi que la maquina igual recoloca los pinos:
+                    // se aplica la pausa de acomodo para no contar ese ciclo.
+                    ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
+                    alertaHUD = mensaje;
+                    std::cout << "AVISO: " << mensaje << std::endl;
                 }
             }
 
@@ -865,6 +876,7 @@ void procesarVideo() {
         estado.cambioPendiente = juego.cambioTurnoPendiente();
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul || luzAzulPista;
+        estado.alerta = alertaHUD;
 
         ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
@@ -886,6 +898,7 @@ void procesarVideo() {
             cacheJugador = -1;
             pausaMaquina = false;
             ultimoTiro = -1;
+            alertaHUD.clear();
             std::cout << "Partida reiniciada" << std::endl;
         } else if (tecla == 13 || tecla == ' ') {
             if (juego.cambioTurnoPendiente()) {
@@ -895,13 +908,21 @@ void procesarVideo() {
             }
         } else if (tecla == 't' || tecla == 'T') {
             std::string mensaje;
-            registrarTiro(juego, 10, mensaje);
-            ultimoTiro = 10;
+            if (registrarTiro(juego, 10, mensaje)) {
+                ultimoTiro = 10;
+                alertaHUD.clear();
+            } else {
+                alertaHUD = mensaje;
+            }
             std::cout << "Tiro manual (strike): " << mensaje << std::endl;
         } else if (tecla >= '0' && tecla <= '9') {
             std::string mensaje;
-            registrarTiro(juego, tecla - '0', mensaje);
-            ultimoTiro = tecla - '0';
+            if (registrarTiro(juego, tecla - '0', mensaje)) {
+                ultimoTiro = tecla - '0';
+                alertaHUD.clear();
+            } else {
+                alertaHUD = mensaje;
+            }
             std::cout << "Tiro manual: " << mensaje << std::endl;
         }
     }

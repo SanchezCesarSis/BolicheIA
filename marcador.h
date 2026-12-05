@@ -61,11 +61,13 @@ std::string formatearTiros(const std::vector<int>& tiros);
 // Maximo de pinos que se pueden registrar en el tiro actual segun las reglas
 int pinosMaximosPermitidos(const Jugador& j);
 
-// Registra los puntos al caer los pinos, ajustandolos a las reglas. No
+// Registra los puntos al caer los pinos. Si el conteo es imposible segun las
+// reglas, se descarta (no se ajusta) y devuelve false con el motivo. No
 // avanza el turno: eso lo confirma la barra con confirmarCambioTurno().
 bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje);
 
 // Registra y avanza el turno de inmediato (tiros manuales de la interfaz).
+// Un valor imposible se rechaza.
 bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje);
 
 // Dibuja el marcador. pinosEnPie y ultimoTiro son opcionales: si se pasan,

@@ -268,14 +268,11 @@ bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje) {
         mensaje = "Puntos registrados: " + std::to_string(pinos) + " pino(s)";
         return true;
     }
-    int maximo = pinosMaximosPermitidos(juego.jugadorActual());
-    std::string error2;
-    if (maximo >= 0 && maximo != pinos && juego.registrarPuntos(maximo, error2)) {
-        mensaje = "Puntos ajustados a " + std::to_string(maximo) + " pino(s) (detectados " +
-                  std::to_string(pinos) + ": " + error + ")";
-        return true;
-    }
-    mensaje = "Tiro descartado: " + error;
+    // Un conteo imposible (p. ej. caen mas pinos de los que quedaban) es un
+    // error de la vision. NO se ajusta al maximo: eso fabricaba spares y
+    // strikes. Se descarta y el operador ingresa el tiro con el teclado.
+    mensaje = "Conteo imposible: " + std::to_string(pinos) + " pino(s) (" + error +
+              "). Ingresa el tiro con el teclado";
     return false;
 }
 
@@ -287,14 +284,8 @@ bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje) {
         mensaje = "Tiro registrado: " + std::to_string(pinos) + " pino(s)";
         return true;
     }
-    int maximo = pinosMaximosPermitidos(juego.jugadorActual());
-    std::string error2;
-    if (maximo >= 0 && maximo != pinos && juego.agregarTiro(maximo, error2)) {
-        mensaje = "Tiro ajustado a " + std::to_string(maximo) + " pino(s) (detectados " +
-                  std::to_string(pinos) + ": " + error + ")";
-        return true;
-    }
-    mensaje = "Tiro descartado: " + error;
+    // Tecla imposible: se rechaza en vez de ajustarla en silencio.
+    mensaje = "Tiro rechazado: " + error;
     return false;
 }
 
