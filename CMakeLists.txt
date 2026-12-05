@@ -55,6 +55,15 @@ target_compile_definitions(Boliche_inteligente PRIVATE
 # Enlazamos automáticamente todas las librerías
 target_link_libraries(Boliche_inteligente ${OpenCV_LIBS} "${ORT_ROOT}/lib/onnxruntime.lib")
 
+# Pruebas de reglas y conteo de pinos (sin camara ni modelo). Es un ejecutable
+# aparte: no forma parte de la app. Ver tests/test_reglas.cpp.
+add_executable(test_reglas
+        tests/test_reglas.cpp
+        marcador.cpp
+        vision/seguimiento_tiros.cpp)
+target_include_directories(test_reglas PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(test_reglas ${OpenCV_LIBS})
+
 # Al ejecutar desde CLion, la carpeta de CUDA se añade al PATH del proceso
 set_target_properties(Boliche_inteligente PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CUDA_BIN_DIR}")

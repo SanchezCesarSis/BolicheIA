@@ -1,0 +1,206 @@
+// Pruebas de reglas y conteo de pinos, sin camara ni modelo.
+//
+// Simulan cuadros de 33 ms para SeguimientoTiros y partidas completas para
+// el marcador. No sustituyen la validacion con videos reales (README §8):
+// comprueban que la logica cuenta lo que se le da y que el marcador no
+// fabrica puntos.
+//
+// Uso: test_reglas.exe  -> imprime cada caso y devuelve 0 si todo pasa.
+
+#include "marcador.h"
+#include "vision/seguimiento_tiros.h"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace {
+
+int fallos = 0;
+
+void comprobar(bool ok, const std::string& caso, const std::string& detalle) {
+    std::printf("[%s] %s  %s\n", ok ? " OK " : "FALLA", caso.c_str(), detalle.c_str());
+    if (!ok) ++fallos;
+}
+
+// ------------------------------------------------------------------
+// Simulador de un tiro
+// ------------------------------------------------------------------
+struct Simulador {
+    SeguimientoTiros s;
+    int64_t t = 1000;
+    int maxEnPie = 10;
+    int pieCache = -1;
+    int registrado = -1;
+
+    // Un cuadro: "vistos" son los pinos que la IA ve ahora (rack y conteo
+    // corto iguales, como cuando la escena esta quieta).
+    int cuadro(int vistos, bool bola = false, bool barra = false, int rack = -1,
+               int64_t msUltimoPino = 0) {
+        t += 33;
+        const int r = s.actualizar(vistos, bola, barra, t, rack >= 0 ? rack : vistos, vistos,
+                                   msUltimoPino, maxEnPie, false, pieCache);
+        if (r >= 0 && registrado < 0) registrado = r;
+        return r;
+    }
+    void quieto(int vistos, int cuadros) {
+        for (int i = 0; i < cuadros; ++i) cuadro(vistos);
+    }
+    void bola(int vistos) {
+        for (int i = 0; i < 3; ++i) cuadro(vistos, true);
+    }
+};
+
+// Rack estable -> bola -> quedan "despues" a la vista hasta que se registre.
+int tiroSimple(int antes, int despues, int maxEnPie = 10, int pieCache = -1) {
+    Simulador sim;
+    sim.maxEnPie = maxEnPie;
+    sim.pieCache = pieCache;
+    sim.quieto(antes, 60);
+    sim.bola(antes);
+    for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(despues);
+    return sim.registrado;
+}
+
+void pruebasSeguimiento() {
+    std::printf("\n== Seguimiento de tiros (conteo de caidos) ==\n");
+
+    int r = tiroSimple(10, 6);
+    comprobar(r == 4, "IA ve 10/10, caen 4", "registra " + std::to_string(r) + " (esperado 4)");
+
+    r = tiroSimple(10, 0);
+    comprobar(r == 10, "IA ve 10/10, caen 10 (strike)",
+              "registra " + std::to_string(r) + " (esperado 10)");
+
+    // Antes: base forzada a 10 -> 10 - 6 = 4 caidos (inventaba 3).
+    r = tiroSimple(7, 6);
+    comprobar(r == 1, "IA ve 7/10, cae 1 visible", "registra " + std::to_string(r) + " (esperado 1)");
+
+    // Caso F1 del README: 1 pino en pie que la IA nunca ve. Antes: strike.
+    r = tiroSimple(9, 0);
+    comprobar(r == 9, "IA ve 9/10, caen 9, queda 1 oculto",
+              "registra " + std::to_string(r) + " (esperado 9, antes 10)");
+
+    // Segundo tiro: cache 4 en pie, la IA ve 3, cae 1. Antes: 4 - 2 = 2.
+    r = tiroSimple(3, 2, 4, 4);
+    comprobar(r == 1, "2do tiro, cache 4, IA ve 3, cae 1",
+              "registra " + std::to_string(r) + " (esperado 1, antes 2)");
+
+    // Segundo tiro: la IA ve un pino fantasma (5 con cache 4): el tope manda.
+    r = tiroSimple(5, 0, 4, 4);
+    comprobar(r == 4, "2do tiro, cache 4, IA ve 5 (fantasma), caen todos",
+              "registra " + std::to_string(r) + " (esperado 4, tope del cache)");
+
+    // Parpadeo antes del tiro: el conteo corto baja a 8 a ratos, pero el
+    // rack de la ventana MS_RACK sigue en 10. La base debe quedar en 10.
+    {
+        Simulador sim;
+        for (int i = 0; i < 60; ++i) sim.cuadro(i % 3 == 0 ? 8 : 10, false, false, 10);
+        sim.bola(10);
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(7);
+        comprobar(sim.registrado == 3, "Parpadeo 10/8 antes del tiro, caen 3",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 3)");
+    }
+
+    // Canaleta: la bola pasa, no cae nada, baja la barra.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        sim.quieto(10, 60);   // 2 s sin bola
+        for (int i = 0; i < 10 && sim.registrado < 0; ++i) sim.cuadro(10, false, true);
+        comprobar(sim.registrado == 0, "Canaleta (bola, barra, sin caida)",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0)");
+    }
+
+    // La barra llega antes de que la caida se estabilice: el cierre por
+    // barra usa la misma base medida. IA ve 8/10, quedan 5 visibles -> 3.
+    {
+        Simulador sim;
+        sim.quieto(8, 60);
+        sim.bola(8);
+        for (int i = 0; i < 10; ++i) sim.cuadro(5);   // 330 ms: aun no estable
+        for (int i = 0; i < 10 && sim.registrado < 0; ++i)
+            sim.cuadro(5, false, true, 5, 2000);      // barra tapa los pinos
+        comprobar(sim.registrado == 3, "Cierre por barra, IA ve 8/10, quedan 5",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 3, antes 5)");
+    }
+}
+
+// ------------------------------------------------------------------
+// Marcador
+// ------------------------------------------------------------------
+std::string tirosDe(const Jugador& j) {
+    std::string s;
+    for (const auto& f : j.frames) {
+        s += "[";
+        for (size_t i = 0; i < f.size(); ++i) s += (i ? "," : "") + std::to_string(f[i]);
+        s += "]";
+    }
+    return s;
+}
+
+int partida(const std::vector<int>& tiros) {
+    BowlingGame g({"P"});
+    std::string m;
+    for (int t : tiros) registrarTiro(g, t, m);
+    return g.jugadores()[0].total();
+}
+
+void pruebasMarcador() {
+    std::printf("\n== Marcador (reglas) ==\n");
+
+    int t = partida(std::vector<int>(12, 10));
+    comprobar(t == 300, "Partida perfecta", "total " + std::to_string(t) + " (esperado 300)");
+
+    t = partida({9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9, 1, 9});
+    comprobar(t == 190, "9 / en los 10 frames + 9", "total " + std::to_string(t) + " (esperado 190)");
+
+    t = partida(std::vector<int>(20, 0));
+    comprobar(t == 0, "Todo canaleta", "total " + std::to_string(t) + " (esperado 0)");
+
+    t = partida({10, 9, 1, 10, 6, 3});
+    comprobar(t == 68, "Regresion 1848: X, 9/, X, 6 3",
+              "total " + std::to_string(t) + " (esperado 68)");
+
+    // Conteo imposible desde la vision: 7 y luego "5" (solo quedaban 3).
+    // Antes se ajustaba a 3 y se registraba un spare.
+    {
+        BowlingGame g({"A", "B"});
+        std::string m;
+        registrarPuntos(g, 7, m);
+        g.confirmarCambioTurno();
+        const bool ok = registrarPuntos(g, 5, m);
+        const std::string tiros = tirosDe(g.jugadores()[0]).substr(0, 5);
+        comprobar(!ok && tiros == "[7][]", "Vision: 7 y luego 5 (imposible)",
+                  "aceptado=" + std::string(ok ? "si" : "no") + " frames=" + tiros +
+                      " | " + m);
+        // El operador ingresa el valor correcto a mano.
+        registrarTiro(g, 2, m);
+        comprobar(tirosDe(g.jugadores()[0]).substr(0, 7) == "[7,2][]" &&
+                      g.indiceJugadorActual() == 1,
+                  "Correccion manual tras el descarte", "frames=" +
+                      tirosDe(g.jugadores()[0]).substr(0, 7) + " turno de " +
+                      g.jugadorActual().nombre);
+    }
+
+    // Tecla imposible: se rechaza en vez de ajustarla.
+    {
+        BowlingGame g({"A"});
+        std::string m;
+        registrarTiro(g, 6, m);
+        const bool ok = registrarTiro(g, 6, m);
+        comprobar(!ok && tirosDe(g.jugadores()[0]).substr(0, 5) == "[6][]",
+                  "Teclado: 6 y luego 6 (imposible)",
+                  "aceptado=" + std::string(ok ? "si" : "no") + " | " + m);
+    }
+}
+
+} // namespace
+
+int main() {
+    pruebasSeguimiento();
+    pruebasMarcador();
+    std::printf("\n%s: %d fallo(s)\n", fallos == 0 ? "TODO OK" : "HAY FALLOS", fallos);
+    return fallos == 0 ? 0 : 1;
+}
