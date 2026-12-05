@@ -289,6 +289,40 @@ bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje) {
     return false;
 }
 
+int CachePrimerTiro::pieParaTiroActual(const BowlingGame& juego) const {
+    if (pie < 0) return -1;
+    if (juego.indiceJugadorActual() != jugador) return -1;
+    const Jugador& j = juego.jugadorActual();
+    if (j.frameActual() != frame || j.numeroTiro() != 2) return -1;
+    return pie;
+}
+
+bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bool manual,
+                       std::string& mensaje) {
+    // Primero se cierra el cambio de turno pendiente (barra no vista): asi el
+    // jugador y el frame que se anotan son los del tiro que se registra.
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
+
+    const int jugador = juego.indiceJugadorActual();
+    const int frame = juego.jugadorActual().frameActual();
+    const bool eraPrimerTiro = (juego.jugadorActual().numeroTiro() == 1);
+
+    const bool ok = manual ? registrarTiro(juego, pinos, mensaje)
+                           : registrarPuntos(juego, pinos, mensaje);
+    if (!ok) return false;
+
+    if (eraPrimerTiro) {
+        // Se lee del jugador que tiro: en un tiro manual el turno ya avanzo.
+        const int pie = juego.jugadores()[jugador].pinosEnPieEsperados();
+        cache.pie = (pie >= 0) ? pie : -1;
+        cache.frame = frame;
+        cache.jugador = jugador;
+    } else {
+        cache.limpiar();
+    }
+    return true;
+}
+
 static void putCentrado(cv::Mat& img, const std::string& text, cv::Rect area,
                         double scale, cv::Scalar color, int thickness = 1) {
     int baseline = 0;

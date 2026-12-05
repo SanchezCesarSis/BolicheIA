@@ -82,6 +82,15 @@ public:
     // Diagnostico: entrega el detalle del ultimo evento (una vez).
     bool tomarUltimoCierre(std::string& texto);
 
+    // El operador registro el tiro con el teclado: se olvida el tiro que la
+    // vision tuviera en curso para no registrarlo dos veces. enPieEsperado es
+    // lo que el marcador espera en pie para el tiro siguiente.
+    void tiroManual(int64_t ahoraMs, int enPieEsperado);
+
+    // true si el ultimo registro se hizo al terminar la pausa (el tiro quedo
+    // pendiente durante ella). La aplicacion no abre otra pausa por el.
+    bool registroAlReanudar() const { return registroAlReanudar_; }
+
     // Vuelve al estado inicial (partida nueva).
     void reiniciar();
 
@@ -125,6 +134,7 @@ private:
     bool pausaPinos_ = false;         // pausa de acomodo en curso
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
+    bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa
     bool cierreNuevo_ = false;
     std::string cierreTexto_;
 };

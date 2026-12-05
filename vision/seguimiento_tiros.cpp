@@ -26,6 +26,29 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
     // ------------------------------------------------------------------
     if (!pausaPinos && pausaPinos_) {
         pausaPinos_ = false;
+        registroAlReanudar_ = false;
+
+        // Tiro armado por la bola que no se llego a registrar: la pausa del
+        // primer tiro la inicio la barra antes de que la caida se
+        // estabilizara y la barra no junto suficientes detecciones para
+        // cerrarlo. Antes se borraba sin aviso; ahora se registra con la foto
+        // tomada antes del barrido (misma regla que el cierre por barra).
+        if (tiroEnCurso_ && bolaVista_ && !puntosRegistrados_ && pinosAntes_ > 0) {
+            int piePre = (pieAntesBarra_ >= 0) ? pieAntesBarra_ : ultimoSinBarra_;
+            if (piePre < 0) piePre = conteoAlArmarValido_ ? conteoAlArmar_ : 0;
+            piePre = limitar(piePre, 0, pinosAntes_);
+            const int base = std::min(vistosRack_, pinosAntes_);
+            const bool cayo = !conteoAlArmarValido_ || piePre < conteoAlArmar_;
+            const int caidos = cayo ? limitar(base - piePre, 0, 10) : 0;
+            registrarCaidos(caidos, piePre, ahoraMs);
+            cierreTexto_ += " [registrado al terminar la pausa]";
+            // La barra ya se vio (fue la que inicio la pausa): confirma el
+            // cambio de tiro en el mismo paso.
+            confirmarCambio(ahoraMs);
+            registroAlReanudar_ = true;
+            return caidos;
+        }
+
         if (puntosRegistrados_) {
             // La barra no se vio en toda la pausa. Los puntos ya estan
             // registrados; el marcador conserva el cambio de tiro pendiente
@@ -350,10 +373,38 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
     return -1;
 }
 
+void SeguimientoTiros::tiroManual(int64_t ahoraMs, int enPieEsperado) {
+    // El operador registro el tiro con el teclado: el tiro que la vision
+    // tuviera armado (o una caida aun sin estabilizar) ya esta en el
+    // marcador. Se olvida para no registrarlo otra vez.
+    if (enPieEsperado < 0 || enPieEsperado > 10) enPieEsperado = 10;
+    tiroEnCurso_ = false;
+    bolaVista_ = false;
+    bolaCuadros_ = 0;
+    ultimaBolaMs_ = 0;
+    ultimaBolaValidaMs_ = 0;
+    ultimaCaidaMs_ = 0;
+    conteoAlArmarValido_ = false;
+    puntosRegistrados_ = false;
+    cambioConfirmado_ = false;
+    cambioTurno_ = false;
+    pendienteDesdeMs_ = 0;
+    pinosAntes_ = enPieEsperado;
+    vistosRack_ = 0;
+    ultimoSinBarra_ = -1;
+    pieAntesBarra_ = -1;
+    ultimoCambioSinBarraMs_ = ahoraMs;
+    ignorarRackHastaMs_ = ahoraMs + MS_RACK;
+    registroAlReanudar_ = false;
+    cierreTexto_ = "Tiro manual: seguimiento reiniciado (no se registra otra vez)";
+    cierreNuevo_ = true;
+}
+
 int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahoraMs) {
     caidos = limitar(caidos, 0, 10);
     enPieDespues = limitar(enPieDespues, 0, 10);
 
+    registroAlReanudar_ = false;
     antesBarrido_ = pinosAntes_;
     despuesBarrido_ = enPieDespues;
     puntosRegistrados_ = true;
@@ -453,6 +504,7 @@ void SeguimientoTiros::reiniciar() {
     pausaPinos_ = false;
     conteoAlArmarValido_ = false;
     conteoAlArmar_ = 0;
+    registroAlReanudar_ = false;
     cierreNuevo_ = false;
     cierreTexto_.clear();
 }

@@ -70,6 +70,24 @@ bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje);
 // Un valor imposible se rechaza.
 bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje);
 
+// Pinos en pie que dejo el primer tiro de un frame: es el tope del segundo
+// tiro del MISMO jugador y frame. Se anota con el jugador que tiro de verdad
+// (despues de confirmar un cambio de turno pendiente), no con el que el
+// marcador mostraba antes.
+struct CachePrimerTiro {
+    int pie = -1;
+    int frame = -1;
+    int jugador = -1;
+    void limpiar() { pie = frame = jugador = -1; }
+    // Tope para el tiro actual, o -1 si no aplica.
+    int pieParaTiroActual(const BowlingGame& juego) const;
+};
+
+// Registra un tiro (vision: manual=false, sin avanzar turno; teclado:
+// manual=true, avanza turno) y actualiza el cache del primer tiro.
+bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bool manual,
+                       std::string& mensaje);
+
 // Dibuja el marcador. pinosEnPie y ultimoTiro son opcionales: si se pasan,
 // se muestran en el pie de pagina junto a los puntos del ultimo tiro.
 // escala agranda/reduce todo el marcador (1.0 = tamano original).
