@@ -57,9 +57,9 @@ public:
     // pausaPinos: durante la pausa de acomodo no se cuentan pinos; la barra se
     // sigue procesando para confirmar el cambio de tiro.
     // pieCache: pinos en pie que dejo el PRIMER tiro del frame (10 - caidos),
-    // guardados en cache por la aplicacion. Si es valido (>=0), la base del
-    // segundo tiro sale de ahi y no de la deteccion: caidos = pieCache -
-    // enPie detectado tras el segundo tiro.
+    // guardados en cache por la aplicacion. Si es valido (>=0) es el TOPE
+    // del segundo tiro: los caidos se miden como pinos vistos antes del tiro
+    // menos pinos vistos despues, sin superar este tope.
     int actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                    int pinosRack = -1, int pinosAhora = -1, int64_t msUltimoPino = -1,
                    int maxEnPie = 10, bool pausaPinos = false, int pieCache = -1);
@@ -69,6 +69,7 @@ public:
     bool pendiente() const { return puntosRegistrados_; }
     bool puntosPendientes() const { return puntosRegistrados_; }
     int rack() const { return pinosAntes_; }
+    int vistosRack() const { return vistosRack_; }
     int ultimoSinBarra() const { return ultimoSinBarra_; }
     int antesPendiente() const { return antesBarrido_; }
     int despuesPendiente() const { return despuesBarrido_; }
@@ -92,7 +93,9 @@ private:
     bool tiroEnCurso_ = false;        // la bola armo un tiro; aun no hay puntos
     bool enBarrido_ = false;          // la barra confirmo el tiro actual
     bool bolaVista_ = false;          // se vio la bola desde el ultimo barrido
-    int pinosAntes_ = 0;              // rack en pie antes del tiro
+    int pinosAntes_ = 0;              // tope de pinos en pie (10, cache o rack)
+    int vistosRack_ = 0;              // maximo de pinos VISTOS desde el ultimo
+                                       // tiro: base medida de los caidos
     int ultimoSinBarra_ = -1;         // ultimo conteo medido sin la barra
     int pieAntesBarra_ = -1;          // pinos en pie antes de que la barredora
                                        // tocara los pinos (los que tumba la

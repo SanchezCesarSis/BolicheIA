@@ -36,6 +36,9 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         }
         pinosAntes_ = maxEnPie;
         ultimoSinBarra_ = maxEnPie;
+        // La maquina recoloco los pinos: lo visto antes de la pausa ya no
+        // sirve. La base medida se reconstruye con lo que la IA vea ahora.
+        vistosRack_ = 0;
         pieAntesBarra_ = -1;
         ultimoCambioSinBarraMs_ = ahoraMs;
         ultimaCaidaMs_ = 0;
@@ -98,6 +101,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // un tiro se ignora un momento el rack para no recontar los pinos que
         // acaban de caer (siguen en la ventana de MS_RACK).
         if (ahoraMs >= ignorarRackHastaMs_ && rack > pinosAntes_) pinosAntes_ = rack;
+
+        // Base MEDIDA: maximo de pinos que la IA vio de verdad desde el ultimo
+        // tiro (ventana MS_RACK, asi los parpadeos no la bajan). Los caidos se
+        // calculan con esta base y con lo que se ve despues: un pino que la
+        // IA no ve no cuenta ni antes ni despues, y no se convierte en un
+        // pino derribado. pinosAntes_ (10, cache o rack) queda solo como tope.
+        if (ahoraMs >= ignorarRackHastaMs_ && rack > vistosRack_) vistosRack_ = rack;
 
         // Rack nuevo: el marcador espera los 10 pinos y la maquina los
         // coloco. La IA a veces solo valida 7 (pinos quemados por la luz),
@@ -172,12 +182,13 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // estaba bajando la barredora. Si se vio barra hace poco, el descenso
         // puede ser de la barredora: no se registra aqui, se decidira en el
         // cierre con la foto tomada antes de que la barra tocara los pinos.
+        const int baseMedida = std::min(vistosRack_, pinosAntes_);
         if (!puntosRegistrados_ && !hayBarra && !barraReciente && tiroEnCurso_ &&
             pinosAntes_ > 0 &&
-            ahoraCuenta < pinosAntes_ &&
+            ahoraCuenta < baseMedida &&
             (!conteoAlArmarValido_ || ahoraCuenta < conteoAlArmar_) &&
             (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_CAIDA) {
-            const int caidos = pinosAntes_ - ahoraCuenta;
+            const int caidos = baseMedida - ahoraCuenta;
             return registrarCaidos(caidos, ahoraCuenta, ahoraMs);
         }
     }
@@ -262,9 +273,12 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                             (pieAntesBarra_ >= 0)
                                 ? limitar(pieAntesBarra_, 0, pinosAntes_)
                                 : despues;
+                        // Misma regla que la caida: base medida (lo que la
+                        // IA vio en pie) menos lo que se ve antes del barrido.
+                        const int baseCierre = std::min(vistosRack_, pinosAntes_);
                         const int caidos =
                             cayoDesdeElArme
-                                ? limitar(pinosAntes_ - piePreBarrido, 0, 10)
+                                ? limitar(baseCierre - piePreBarrido, 0, 10)
                                 : 0;
                         const bool rackRecuperado =
                             (pinosRack >= 0) && (pinosRack >= pinosAntes_);
@@ -349,6 +363,7 @@ int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahor
     countAlRegistrar_ = enPieDespues;
     pinosAntes_ = enPieDespues;
     ultimoSinBarra_ = enPieDespues;
+    vistosRack_ = enPieDespues;
     pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
@@ -381,6 +396,7 @@ void SeguimientoTiros::confirmarCambio(int64_t ahoraMs) {
     registroMs_ = ahoraMs;
     pinosAntes_ = countAlRegistrar_;
     ultimoSinBarra_ = countAlRegistrar_;
+    vistosRack_ = countAlRegistrar_;
     pieAntesBarra_ = -1;
     ultimoCambioSinBarraMs_ = ahoraMs;
     ignorarRackHastaMs_ = ahoraMs + MS_RACK;
@@ -410,6 +426,7 @@ void SeguimientoTiros::reiniciar() {
     bolaVista_ = false;
     bolaCuadros_ = 0;
     pinosAntes_ = 0;
+    vistosRack_ = 0;
     ultimoSinBarra_ = -1;
     pieAntesBarra_ = -1;
     cuadrosBarra_ = 0;
