@@ -379,6 +379,10 @@ bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bo
     const bool ok = manual ? registrarTiro(juego, pinos, mensaje)
                            : registrarPuntos(juego, pinos, mensaje);
     if (!ok) return false;
+    // El turno pasa en cuanto se registran los puntos (no espera a la barra):
+    // si el frame se completo el siguiente jugador es seguro, y si no, sigue
+    // el mismo. Asi el tablero nunca muestra al jugador equivocado.
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
 
     if (eraPrimerTiro) {
         // Se lee del jugador que tiro: en un tiro manual el turno ya avanzo.

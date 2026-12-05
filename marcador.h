@@ -100,8 +100,8 @@ struct CachePrimerTiro {
     int pieParaTiroActual(const BowlingGame& juego) const;
 };
 
-// Registra un tiro (vision: manual=false, sin avanzar turno; teclado:
-// manual=true, avanza turno) y actualiza el cache del primer tiro.
+// Registra un tiro (vision: manual=false; teclado: manual=true), pasa el
+// turno de inmediato si corresponde y actualiza el cache del primer tiro.
 bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bool manual,
                        std::string& mensaje);
 
