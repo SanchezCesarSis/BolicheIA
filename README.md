@@ -55,6 +55,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
+| `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
 
 ### Ventanas
 
@@ -300,6 +301,12 @@ Las teclas `0`–`9`/`T` registran el tiro, avanzan el turno, actualizan el cach
 `SeguimientoTiros::tiroManual()`: el tiro que la visión tuviera armado o una caída sin
 estabilizar se olvidan, para que la cámara **no registre el mismo tiro otra vez**. El tiro
 manual no abre la pausa de 14 s.
+
+`C` corrige el **último tiro registrado** (de cualquier jugador; nadie tiró después). Tras `C`
+el HUD muestra el valor actual y espera el nuevo (`0`–`9`, `T` = 10). Se validan las reglas del
+frame con el valor nuevo (`BowlingGame::corregirUltimoTiro`) y se ajusta el turno: un strike
+falso 10 → 9 devuelve el turno al mismo jugador para su segundo tiro; 7 → 10 cierra el frame y
+pasa al siguiente. También se actualizan el cache del primer tiro y el tope de la visión.
 
 `R` reinicia la partida y además limpia el validador de pinos, el detector de barra, la
 última bola y los avisos.
@@ -671,6 +678,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
 | 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |
 | 04/12/2026 (b) | **Boliche-2.** Tiro manual avisa al seguimiento (sin doble registro); cache del 2.º tiro con el jugador correcto y también en tiros manuales; tiro pendiente se registra al terminar la pausa; `R` reinicia validador y detector de barra; aviso de bola durante la pausa (§4.3, §4.4, §4.12). |
 | 04/12/2026 | **Rama Boliche-2.** Caídos = pinos vistos antes − vistos después; el 10 y el cache del primer tiro pasan a ser solo tope (§4.4, §4.5). Conteos imposibles se descartan con aviso en el HUD en vez de ajustarse al máximo (§4.10). Nuevo target `test_reglas` (§8.8). **Pendiente:** revalidar con los videos 1748 y 1848 y el harness. |

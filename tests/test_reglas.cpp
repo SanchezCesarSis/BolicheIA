@@ -277,9 +277,6 @@ void pruebasAcomodo() {
     }
 }
 
-// ------------------------------------------------------------------
-// Marcador
-// ------------------------------------------------------------------
 std::string tirosDe(const Jugador& j) {
     std::string s;
     for (const auto& f : j.frames) {
@@ -289,6 +286,76 @@ std::string tirosDe(const Jugador& j) {
     }
     return s;
 }
+
+void pruebasCorreccion() {
+    std::printf("\n== Tecla C: corregir el ultimo tiro ==\n");
+    std::string m;
+
+    // Strike falso ya confirmado (el turno paso a B): 10 -> 9 devuelve el
+    // turno a A para su segundo tiro.
+    {
+        BowlingGame g({"A", "B"});
+        registrarPuntos(g, 10, m);
+        g.confirmarCambioTurno();
+        const bool ok = g.corregirUltimoTiro(9, m);
+        comprobar(ok && g.indiceJugadorActual() == 0 && g.jugadorActual().numeroTiro() == 2 &&
+                      g.pinosEnPieEsperados() == 1,
+                  "Strike falso confirmado 10 -> 9",
+                  "turno de " + g.jugadorActual().nombre + ", tiro " +
+                      std::to_string(g.jugadorActual().numeroTiro()) + " | " + m);
+    }
+
+    // Strike falso con el cambio aun pendiente (sin barra): al confirmar, el
+    // turno se queda con A.
+    {
+        BowlingGame g({"A", "B"});
+        registrarPuntos(g, 10, m);
+        g.corregirUltimoTiro(9, m);
+        g.confirmarCambioTurno();
+        comprobar(g.indiceJugadorActual() == 0 && g.jugadorActual().numeroTiro() == 2,
+                  "Strike falso con cambio pendiente 10 -> 9",
+                  "turno de " + g.jugadorActual().nombre);
+    }
+
+    // 7 -> 10: el frame queda completo y el turno pasa a B.
+    {
+        BowlingGame g({"A", "B"});
+        registrarPuntos(g, 7, m);
+        g.confirmarCambioTurno();
+        const bool ok = g.corregirUltimoTiro(10, m);
+        comprobar(ok && g.indiceJugadorActual() == 1 && tirosDe(g.jugadores()[0]).substr(0, 6) == "[10][]",
+                  "Primer tiro 7 -> 10 (strike)",
+                  "turno de " + g.jugadorActual().nombre + " frames A=" +
+                      tirosDe(g.jugadores()[0]).substr(0, 6));
+    }
+
+    // Correccion invalida: [7,2] y el 2 pasa a 5 (7+5 > 10).
+    {
+        BowlingGame g({"A", "B"});
+        registrarTiro(g, 7, m);
+        registrarTiro(g, 2, m);
+        const bool ok = g.corregirUltimoTiro(5, m);
+        comprobar(!ok && tirosDe(g.jugadores()[0]).substr(0, 5) == "[7,2]",
+                  "Correccion invalida 7+5", m);
+    }
+
+    // Spare en el 10.o frame corregido a abierto: ya no hay tercer tiro.
+    {
+        BowlingGame g({"P"});
+        for (int i = 0; i < 18; ++i) registrarTiro(g, 0, m);
+        registrarTiro(g, 5, m);
+        registrarTiro(g, 5, m);
+        const bool ok = g.corregirUltimoTiro(4, m);
+        comprobar(ok && g.juegoTerminado() && g.jugadores()[0].total() == 9,
+                  "10.o frame: spare 5/5 -> 5 4 (termina)",
+                  "terminado=" + std::string(g.juegoTerminado() ? "si" : "no") + " total=" +
+                      std::to_string(g.jugadores()[0].total()));
+    }
+}
+
+// ------------------------------------------------------------------
+// Marcador
+// ------------------------------------------------------------------
 
 int partida(const std::vector<int>& tiros) {
     BowlingGame g({"P"});
@@ -353,6 +420,7 @@ int main() {
     pruebasCasosLimite();
     pruebasSinBola();
     pruebasAcomodo();
+    pruebasCorreccion();
     pruebasMarcador();
     std::printf("\n%s: %d fallo(s)\n", fallos == 0 ? "TODO OK" : "HAY FALLOS", fallos);
     return fallos == 0 ? 0 : 1;
