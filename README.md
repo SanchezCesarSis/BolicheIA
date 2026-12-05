@@ -270,6 +270,10 @@ pino y se contarían menos pinos.
 
 ### 4.10 Registro y avance de turno
 
+- **Boliche-2:** `registrarConCache()` registra y **pasa el turno en el mismo momento** (si el
+  frame se completó pasa al siguiente jugador; si no, sigue el mismo). Antes el turno esperaba a
+  la barra y, si no se veía, el tablero marcaba el frame siguiente del mismo jugador hasta el
+  próximo tiro. La barra queda como apoyo interno del seguimiento.
 - `BowlingGame::registrarPuntos()` registra el tiro pero **no avanza** el turno; deja
   `cambioPendiente_ = true`.
 - `confirmarCambioTurno()` avanza al siguiente jugador si el frame se completó, o deja al
@@ -337,6 +341,21 @@ máquina: el tiro se registra como **0** (`[caida tardia: la maquina, tiro nulo]
 Aplica al registro por caída, al cierre por barra y al registro al terminar la pausa.
 Costo: un pino que "baila" y cae solo más de 2.5 s después de la bola, sin que cayera ningún
 otro antes, no cuenta. Ajustar el valor con videos si hace falta.
+
+### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2)
+
+`CalculadorAviso` (`interfaz/aviso_pista.h`) decide un aviso que se dibuja en el **tablero**
+(recuadro grande al centro) y en la ventana de la cámara (banda inferior):
+
+| Estado | Cuándo | Cómo se ve |
+|---|---|---|
+| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | grande, con cuenta regresiva de la pausa |
+| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 3 s, luego banda abajo |
+| TIRO EN CURSO (azul) | la bola armó el tiro | banda abajo |
+
+Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), salvo el inicio
+de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
+`¡`, por eso los textos van sin ellos.
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
@@ -692,6 +711,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
 | 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |

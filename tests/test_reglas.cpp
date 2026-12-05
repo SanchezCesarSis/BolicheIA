@@ -7,6 +7,7 @@
 //
 // Uso: test_reglas.exe  -> imprime cada caso y devuelve 0 si todo pasa.
 
+#include "interfaz/aviso_pista.h"
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/verificador_acomodo.h"
@@ -280,6 +281,53 @@ void pruebasTiroNulo() {
     }
 }
 
+void pruebasTurnoYAviso() {
+    std::printf("\n== Turno al registrar y aviso ESPERE / TU TURNO ==\n");
+    std::string m;
+
+    // Frame completo por vision: el turno pasa al registrar (sin barra).
+    {
+        BowlingGame g({"Eduardo", "Sait"});
+        CachePrimerTiro cache;
+        registrarConCache(g, cache, 0, false, m);
+        const bool mismo = g.indiceJugadorActual() == 0 && g.jugadorActual().numeroTiro() == 2;
+        registrarConCache(g, cache, 8, false, m);
+        comprobar(mismo && g.indiceJugadorActual() == 1 && !g.cambioTurnoPendiente(),
+                  "Turno pasa al registrar el 2.o tiro (sin barra)",
+                  "turno de " + g.jugadorActual().nombre + " (esperado Sait)");
+    }
+
+    // Secuencia del aviso: pausa -> ESPERE grande con cuenta; fin de pausa y
+    // pinos quietos 1 s -> TU TURNO grande 3 s, luego pequeno; bola -> TIRO.
+    {
+        CalculadorAviso c;
+        int64_t t = 0;
+        AvisoPista a;
+        a = c.actualizar(t, false, "Sait", true, 9000, false, false, -1);
+        const bool espere = a.estado == AvisoPista::ESPERE && a.grande &&
+                            a.texto.find("(9 s)") != std::string::npos;
+        t += 9000;
+        a = c.actualizar(t, false, "Sait", false, 0, false, false, 10);
+        const bool sigueEspere = a.estado == AvisoPista::ESPERE;   // pinos aun no quietos
+        for (int i = 0; i < 70; ++i) { t += 33; a = c.actualizar(t, false, "Sait", false, 0, false, false, 10); }
+        const bool turno = a.estado == AvisoPista::TU_TURNO && a.grande &&
+                           a.texto == "TU TURNO: SAIT";
+        for (int i = 0; i < 100; ++i) { t += 33; a = c.actualizar(t, false, "Sait", false, 0, false, false, 10); }
+        const bool pequeno = a.estado == AvisoPista::TU_TURNO && !a.grande;
+        // Barra suelta un cuadro: no parpadea a ESPERE.
+        t += 33; a = c.actualizar(t, false, "Sait", false, 0, true, false, 10);
+        const bool sinParpadeo = a.estado == AvisoPista::TU_TURNO;
+        t += 33; a = c.actualizar(t, false, "Sait", false, 0, false, true, 10);
+        const bool tiro = a.estado == AvisoPista::TIRO_EN_CURSO;
+        comprobar(espere && sigueEspere && turno && pequeno && sinParpadeo && tiro,
+                  "Secuencia ESPERE -> TU TURNO -> TIRO",
+                  std::string("espere=") + (espere ? "ok" : "X") + " quieto=" +
+                      (sigueEspere ? "ok" : "X") + " turno=" + (turno ? "ok" : "X") +
+                      " pequeno=" + (pequeno ? "ok" : "X") + " parpadeo=" +
+                      (sinParpadeo ? "ok" : "X") + " tiro=" + (tiro ? "ok" : "X"));
+    }
+}
+
 void pruebasAcomodo() {
     std::printf("\n== Verificacion tras el acomodo ==\n");
 
@@ -473,6 +521,7 @@ int main() {
     pruebasCasosLimite();
     pruebasSinBola();
     pruebasTiroNulo();
+    pruebasTurnoYAviso();
     pruebasAcomodo();
     pruebasCorreccion();
     pruebasMarcador();
