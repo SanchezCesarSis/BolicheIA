@@ -200,6 +200,26 @@ bool BowlingGame::agregarTiro(int pinos, std::string& error) {
     return true;
 }
 
+bool BowlingGame::corregirPrimerTiro(int nuevo, std::string& mensaje) {
+    if (terminado_) { mensaje = "La partida ya termino"; return false; }
+    Jugador& j = jugadores_[actual_];
+    const int fi = j.frameActual();
+    if (fi < 0) { mensaje = "El jugador ya termino"; return false; }
+    std::vector<int>& f = j.frames[fi];
+    if (f.size() != 1 || f[0] == 10) {
+        mensaje = "Solo se corrige un primer tiro abierto";
+        return false;
+    }
+    if (nuevo < 0 || nuevo >= f[0]) {
+        mensaje = "Solo se corrige hacia abajo";
+        return false;
+    }
+    mensaje = "Primer tiro corregido: " + std::to_string(f[0]) + " -> " +
+              std::to_string(nuevo);
+    f[0] = nuevo;
+    return true;
+}
+
 const Jugador& BowlingGame::jugadorActual() const {
     return jugadores_[actual_];
 }

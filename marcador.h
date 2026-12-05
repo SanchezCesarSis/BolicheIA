@@ -41,6 +41,10 @@ public:
     // Registra y avanza en la misma llamada. Es el camino de los tiros
     // manuales; la camara usa registrarPuntos + confirmarCambioTurno.
     bool agregarTiro(int pinos, std::string& error);
+    // Corrige HACIA ABAJO el primer tiro del frame actual del jugador actual
+    // (frame con un solo tiro, sin strike). Se usa cuando, tras el acomodo de
+    // la maquina, quedan mas pinos en pie de los que el marcador esperaba.
+    bool corregirPrimerTiro(int nuevo, std::string& mensaje);
     const Jugador& jugadorActual() const;
     int indiceJugadorActual() const;
     bool juegoTerminado() const;

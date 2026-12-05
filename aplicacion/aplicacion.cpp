@@ -8,6 +8,7 @@
 #include "vision/preprocesado.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/validador_pinos.h"
+#include "vision/verificador_acomodo.h"
 
 #include <opencv2/opencv.hpp>
 
@@ -480,6 +481,11 @@ void procesarVideo() {
     int cuadrosBolaEnPausa = 0;
     bool avisoBolaEnPausa = false;
 
+    // Verificacion del primer tiro al terminar la pausa de acomodo: si la
+    // maquina dejo mas pinos de los esperados, el primer tiro se corrige.
+    VerificadorAcomodo verificador;
+    bool pausaPrevia = false;
+
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
     auto volcarCapturaDebug = [&](const char* motivo) {
@@ -779,6 +785,35 @@ void procesarVideo() {
                 }
             }
 
+            // ----------------------------------------------------------
+            // Verificacion tras el acomodo (solo primer tiro abierto). Al
+            // terminar la pausa la maquina ya bajo los pinos que quedaron:
+            // si se ven MAS de los esperados, el primer tiro se conto de mas.
+            // ----------------------------------------------------------
+            if (pausaPrevia && !pausaMaquina) {
+                const int esperado = cache.pieParaTiroActual(juego);
+                if (esperado >= 1 && esperado <= 9) verificador.iniciar(ahora, esperado);
+            }
+            pausaPrevia = pausaMaquina;
+            if (!pausaMaquina && verificador.activo()) {
+                const int vistos = verificador.actualizar(
+                    pinosRack, hayBola, hayBarra, seguimiento.tiroEnCurso(), ahora);
+                if (vistos > verificador.esperados()) {
+                    std::string mensaje;
+                    if (juego.corregirPrimerTiro(10 - vistos, mensaje)) {
+                        cache.pie = vistos;
+                        ultimoTiro = 10 - vistos;
+                        alertaHUD = mensaje + " (tras el acomodo se ven " +
+                                    std::to_string(vistos) + " pinos)";
+                        std::cout << alertaHUD << std::endl;
+                    }
+                } else if (vistos >= 0 && vistos < verificador.esperados()) {
+                    std::cout << "Acomodo: se ven " << vistos << " pinos y se esperaban "
+                              << verificador.esperados()
+                              << " (no se corrige hacia arriba)" << std::endl;
+                }
+            }
+
             // La barra solo confirma que el tiro termino: hasta ahora no se
             // toca el marcador, solo se avanza el turno si el frame se cerro.
             if (seguimiento.tomarCambioTurno()) {
@@ -913,6 +948,8 @@ void procesarVideo() {
             bolaPrevia = false;
             cuadrosBolaEnPausa = 0;
             avisoBolaEnPausa = false;
+            verificador.cancelar();
+            pausaPrevia = false;
             pausaMaquina = false;
             ultimoTiro = -1;
             alertaHUD.clear();
@@ -930,6 +967,7 @@ void procesarVideo() {
                 alertaHUD.clear();
                 // La vision no debe registrar este tiro otra vez.
                 seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+                verificador.cancelar();
             } else {
                 alertaHUD = mensaje;
             }
@@ -941,6 +979,7 @@ void procesarVideo() {
                 alertaHUD.clear();
                 // La vision no debe registrar este tiro otra vez.
                 seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+                verificador.cancelar();
             } else {
                 alertaHUD = mensaje;
             }

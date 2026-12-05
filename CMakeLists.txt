@@ -42,7 +42,8 @@ add_executable(Boliche_inteligente
         vision/seguimiento_tiros.h
         vision/tipos.h
         vision/validador_pinos.cpp
-        vision/validador_pinos.h)
+        vision/validador_pinos.h
+        vision/verificador_acomodo.h)
 
 target_include_directories(Boliche_inteligente PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
