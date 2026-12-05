@@ -318,7 +318,48 @@ void VentanasJuego::ajustarEscala(int filasMarcador) {
     if (escalaTablero_ <= 0.0) escalaTablero_ = 1.0;
 }
 
-void VentanasJuego::mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro) {
+void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande) {
+    if (img.empty() || aviso.estado == AvisoPista::NINGUNO || aviso.texto.empty()) return;
+
+    cv::Scalar color;
+    switch (aviso.estado) {
+        case AvisoPista::ESPERE: color = cv::Scalar(30, 30, 200); break;          // rojo
+        case AvisoPista::TU_TURNO: color = cv::Scalar(40, 170, 40); break;        // verde
+        case AvisoPista::TIRO_EN_CURSO: color = cv::Scalar(190, 110, 20); break;  // azul
+        default: return;
+    }
+    const bool grande = permitirGrande && aviso.grande;
+    const int W = img.cols, H = img.rows;
+    cv::Rect caja = grande ? cv::Rect(W / 10, (int)(H * 0.36), W * 8 / 10, (int)(H * 0.24))
+                           : cv::Rect(0, H - std::max(40, H / 11), W, std::max(40, H / 11));
+    caja &= cv::Rect(0, 0, W, H);
+    if (caja.width <= 0 || caja.height <= 0) return;
+
+    // Fondo semitransparente para no tapar del todo los puntajes.
+    cv::Mat zona = img(caja);
+    cv::Mat fondo(zona.size(), zona.type(), color);
+    cv::addWeighted(fondo, grande ? 0.88 : 0.80, zona, grande ? 0.12 : 0.20, 0.0, zona);
+    if (grande) cv::rectangle(img, caja, cv::Scalar(255, 255, 255), std::max(2, H / 180));
+
+    // Texto lo mas grande posible dentro de la caja.
+    const int fuente = cv::FONT_HERSHEY_DUPLEX;
+    int base = 0;
+    const cv::Size t1 = cv::getTextSize(aviso.texto, fuente, 1.0, 2, &base);
+    double escala = std::min(caja.width * 0.90 / std::max(1, t1.width),
+                             caja.height * (grande ? 0.40 : 0.55) / std::max(1, t1.height));
+    escala = std::max(0.4, escala);
+    const int grosor = std::max(2, (int)std::lround(escala * 1.3));
+    const cv::Size t = cv::getTextSize(aviso.texto, fuente, escala, grosor, &base);
+    const cv::Point pos(caja.x + (caja.width - t.width) / 2,
+                        caja.y + (caja.height + t.height) / 2);
+    cv::putText(img, aviso.texto, pos + cv::Point(grosor, grosor), fuente, escala,
+                cv::Scalar(0, 0, 0), grosor, cv::LINE_AA);
+    cv::putText(img, aviso.texto, pos, fuente, escala, cv::Scalar(255, 255, 255), grosor,
+                cv::LINE_AA);
+}
+
+void VentanasJuego::mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
+                                   const AvisoPista& aviso) {
     lienzoTab_.setTo(cv::Scalar(120, 24, 24));
 
     cv::Mat tablero = dibujarMarcador(juego, pinosEnPie, ultimoTiro, escalaTablero_);
@@ -328,6 +369,7 @@ void VentanasJuego::mostrarTablero(const BowlingGame& juego, int pinosEnPie, int
         yTablero + tablero.rows <= altoTab_) {
         tablero.copyTo(lienzoTab_(cv::Rect(xTablero, yTablero, tablero.cols, tablero.rows)));
     }
+    dibujarAviso(lienzoTab_, aviso, true);
     cv::imshow(ventanaTablero_, lienzoTab_);
 }
 
@@ -500,6 +542,8 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
         }
     }
 
+    // Aviso esperar/tirar: en la camara siempre como banda inferior.
+    dibujarAviso(lienzoCam_, estado.aviso, false);
     cv::imshow(ventanaCamara_, lienzoCam_);
 }
 

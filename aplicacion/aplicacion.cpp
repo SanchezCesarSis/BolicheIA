@@ -1,6 +1,7 @@
 #include "aplicacion/aplicacion.h"
 
 #include "configuracion.h"
+#include "interfaz/aviso_pista.h"
 #include "interfaz/interfaz.h"
 #include "marcador.h"
 #include "vision/detector_barra.h"
@@ -490,6 +491,10 @@ void procesarVideo() {
     // (0-9 o T = 10). ESC cancela la correccion (no cierra la app).
     bool modoCorreccion = false;
     int64_t correccionDesdeMs = 0;
+
+    // Aviso grande para los jugadores (ESPERE / TU TURNO / TIRO EN CURSO).
+    CalculadorAviso calculadorAviso;
+    AvisoPista avisoPista;
     constexpr int64_t MS_CORRECCION = 10000;
 
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
@@ -820,6 +825,12 @@ void procesarVideo() {
                 }
             }
 
+            // Aviso para los jugadores: esperar o tirar.
+            avisoPista = calculadorAviso.actualizar(
+                ahora, juego.juegoTerminado(), juego.jugadorActual().nombre, pausaMaquina,
+                pausaMaquina ? (ignorarPinosHastaMs - ahora) : 0, hayBarra,
+                seguimiento.tiroEnCurso(), pinosRack);
+
             // La barra solo confirma que el tiro termino: hasta ahora no se
             // toca el marcador, solo se avanza el turno si el frame se cerro.
             if (seguimiento.tomarCambioTurno()) {
@@ -926,8 +937,9 @@ void procesarVideo() {
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul || luzAzulPista;
         estado.alerta = alertaHUD;
+        estado.aviso = avisoPista;
 
-        ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
+        ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoPista);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
                                juego, estado, detector.dispositivo());
         if (contador_cuadros == 1 || contador_cuadros == 30) {
@@ -1014,6 +1026,8 @@ void procesarVideo() {
             verificador.cancelar();
             pausaPrevia = false;
             modoCorreccion = false;
+            calculadorAviso.reiniciar();
+            avisoPista = AvisoPista();
             pausaMaquina = false;
             ultimoTiro = -1;
             alertaHUD.clear();

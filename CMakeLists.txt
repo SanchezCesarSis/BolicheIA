@@ -32,6 +32,7 @@ add_executable(Boliche_inteligente
         aplicacion/aplicacion.h
         interfaz/interfaz.cpp
         interfaz/interfaz.h
+        interfaz/aviso_pista.h
         vision/detector_barra.cpp
         vision/detector_barra.h
         vision/detector_yolo.cpp
