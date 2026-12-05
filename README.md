@@ -90,6 +90,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `BOLICHEIA_EXPOSICION` | Exposición (DirectShow: log2 s; `-4` ≈ 1/16 s) |
 | `BOLICHEIA_AUTO_EXPOSICION` | `0` = manual, `1` = automática |
 | `BOLICHEIA_DEBUG=1` | Guarda cuadros del tiro/barrido en `depuracion/` |
+| `BOLICHEIA_PINO_BASE_MIN` | Base mínima de un pino (fracción del alto, por defecto 0.39). Con la cámara del foso actual se recomienda `0.45` para ignorar los pinos de la máquina |
 
 Los ajustes de cámara se imprimen en consola con el valor que el driver aceptó realmente.
 
@@ -303,7 +304,29 @@ manual no abre la pausa de 14 s.
 `R` reinicia la partida y además limpia el validador de pinos, el detector de barra, la
 última bola y los avisos.
 
-### 4.13 Confirmación de la barra
+### 4.13 Tiro sin bola detectada (Boliche-2)
+
+Si la IA no ve la bola pero el conteo baja de golpe tras un rack estable (**2 o más pinos**) y
+se queda quieto `MS_ESTABLE_SIN_BOLA = 1500 ms` sin barra, se registra en ese momento con la
+regla de §4.5. Un solo pino que deja de verse sin bola puede ser un parpadeo: ese caso sigue
+esperando a la barra.
+
+Si el tiro sin bola se cierra con la barra, la foto de "lo que quedaba" es el **último conteo
+quieto 600 ms** (`ultimoEstable_`), no lo que se ve al detectar la barra: la barra puede tapar
+los pinos unos cuadros antes de ser detectada y la IA puede ver pinos de la máquina.
+Caso real (04/12, jugador b): caen 6, quedan 4, la bola no se detecta; la barra tapa los pinos
+y aparece un pino de la máquina → se registraban **9**. Ahora: **6**.
+
+### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
+
+Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
+los pinos que quedaron. `VerificadorAcomodo` espera un conteo quieto 1.5 s (sin bola, barra
+ni tiro en curso; se abandona a los 10 s). Si se ven **más** pinos de los esperados, el primer
+tiro se corrige **hacia abajo**: `10 − vistos` (`BowlingGame::corregirPrimerTiro`), con aviso en
+consola y HUD. Si se ven menos, solo se avisa en consola (lo normal es que la IA no vea algún
+pino). No aplica a un strike: tras un strike la máquina pone un rack nuevo.
+
+### 4.15 Confirmación de la barra
 
 - Normalmente: **3 detecciones** de barra dentro de una ventana de **1.2 s**.
 - Cierre rápido: **1 detección** si el tiro está en curso o ya hay puntos registrados, los
@@ -601,7 +624,8 @@ cmake-build-debug\test_reglas.exe
 Simula tiros cuadro a cuadro sobre `SeguimientoTiros` (IA ve 10/10, 7/10, 9/10, segundo tiro
 con cache, parpadeos, canaleta, cierre por barra) y partidas completas del marcador (300, 190,
 0, regresión 1848 = 68, conteos imposibles) y casos límite (tiro manual sin doble registro,
-tiro pendiente al terminar la pausa, cache con cambio de turno pendiente). Devuelve 0 si todo pasa. **No sustituye** la
+tiro pendiente al terminar la pausa, cache con cambio de turno pendiente, tiro sin bola,
+barra tardía con pino de la máquina, corrección tras el acomodo). Devuelve 0 si todo pasa. **No sustituye** la
 validación con videos (§8.7).
 
 > El harness y los tests viven hoy fuera del repositorio (carpeta temporal de desarrollo).
@@ -647,6 +671,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |
 | 04/12/2026 (b) | **Boliche-2.** Tiro manual avisa al seguimiento (sin doble registro); cache del 2.º tiro con el jugador correcto y también en tiros manuales; tiro pendiente se registra al terminar la pausa; `R` reinicia validador y detector de barra; aviso de bola durante la pausa (§4.3, §4.4, §4.12). |
 | 04/12/2026 | **Rama Boliche-2.** Caídos = pinos vistos antes − vistos después; el 10 y el cache del primer tiro pasan a ser solo tope (§4.4, §4.5). Conteos imposibles se descartan con aviso en el HUD en vez de ajustarse al máximo (§4.10). Nuevo target `test_reglas` (§8.8). **Pendiente:** revalidar con los videos 1748 y 1848 y el harness. |
 | 02/12/2026 | Pruebas de funcionamiento con `WIN 20261118 19 16 18 Pro.mp4` (854×480): 19/19 tiros, 18 cambios de turno, **total 97 verificado** con reglas estándar; pausas ≥14 s en 19/19; 0 descartes en partida (los 69 `ok=0` son post-partida, correcto). Evidencia en `pruebas/INFORME.md`. Limpieza de git: fuera del índice los `.obj` y `replay_frames/` (`666e12f`). |

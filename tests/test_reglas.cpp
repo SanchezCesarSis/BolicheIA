@@ -9,6 +9,7 @@
 
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
+#include "vision/verificador_acomodo.h"
 
 #include <cstdio>
 #include <string>
@@ -190,6 +191,92 @@ void pruebasCasosLimite() {
     }
 }
 
+void pruebasSinBola() {
+    std::printf("\n== Tiro sin bola detectada (caso jugador b, 04/12) ==\n");
+
+    // La IA no ve la bola: caen 6 de 10 y el conteo se queda en 4. Antes se
+    // esperaba a la barra; ahora se registra al quedar quieto.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(4);
+        comprobar(sim.registrado == 6, "Sin bola: caen 6, quedan 4",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 6; antes esperaba a la barra)");
+    }
+
+    // Un solo pino que deja de verse sin bola NO se registra solo (puede ser
+    // un parpadeo): espera a la barra.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        for (int i = 0; i < 150; ++i) sim.cuadro(9);
+        comprobar(sim.registrado < 0, "Sin bola: desaparece 1 pino, sin barra",
+                  "registro=" + std::to_string(sim.registrado) + " (esperado ninguno)");
+    }
+
+    // Sin bola y la barra llega cuando ya tapa los pinos y la IA ve un pino
+    // de la maquina (1 en pie). La foto valida es el ultimo conteo quieto.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        for (int i = 0; i < 30; ++i) sim.cuadro(9);    // cae 1 (sin bola), quieto 1 s
+        for (int i = 0; i < 5; ++i) sim.cuadro(1);     // la barra ya tapa, aun no detectada
+        for (int i = 0; i < 10 && sim.registrado < 0; ++i) sim.cuadro(1, false, true);
+        comprobar(sim.registrado == 1, "Sin bola, barra tardia + pino de la maquina",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 1, antes 9)");
+    }
+}
+
+void pruebasAcomodo() {
+    std::printf("\n== Verificacion tras el acomodo ==\n");
+
+    // Primer tiro registrado como 9 (quedaba 1), tras el acomodo hay 4.
+    {
+        BowlingGame g({"A", "B"});
+        CachePrimerTiro cache;
+        std::string m;
+        registrarConCache(g, cache, 9, false, m);
+        VerificadorAcomodo v;
+        int64_t t = 0;
+        v.iniciar(t, cache.pieParaTiroActual(g));
+        int vistos = -1;
+        for (int i = 0; i < 100 && vistos < 0; ++i) {
+            t += 33;
+            vistos = v.actualizar(4, false, false, false, t);
+        }
+        bool ok = false;
+        if (vistos > v.esperados()) ok = g.corregirPrimerTiro(10 - vistos, m);
+        comprobar(ok && g.jugadores()[0].frames[0][0] == 6 && g.pinosEnPieEsperados() == 4,
+                  "Registro 9, tras el acomodo se ven 4",
+                  "primer tiro=" + std::to_string(g.jugadores()[0].frames[0][0]) +
+                      " esperados=" + std::to_string(g.pinosEnPieEsperados()) + " (esperado 6 y 4)");
+    }
+
+    // Se ven MENOS de los esperados: no se corrige hacia arriba.
+    {
+        std::string m;
+        BowlingGame h({"A"});
+        registrarPuntos(h, 6, m);
+        const bool ok = h.corregirPrimerTiro(8, m);
+        comprobar(!ok && h.jugadores()[0].frames[0][0] == 6, "No corrige hacia arriba",
+                  "primer tiro=" + std::to_string(h.jugadores()[0].frames[0][0]) + " | " + m);
+    }
+
+    // La bola aparece antes de que el conteo se estabilice: no se decide.
+    {
+        VerificadorAcomodo v;
+        v.iniciar(0, 1);
+        int r = -1;
+        int64_t t = 0;
+        for (int i = 0; i < 20; ++i) { t += 33; r = v.actualizar(4, false, false, false, t); }
+        t += 33;
+        r = v.actualizar(4, true, false, false, t);
+        for (int i = 0; i < 100 && r < 0; ++i) { t += 33; r = v.actualizar(4, false, false, false, t); }
+        comprobar(r < 0 && !v.activo(), "Bola antes del conteo estable: no corrige",
+                  "resultado=" + std::to_string(r));
+    }
+}
+
 // ------------------------------------------------------------------
 // Marcador
 // ------------------------------------------------------------------
@@ -264,6 +351,8 @@ void pruebasMarcador() {
 int main() {
     pruebasSeguimiento();
     pruebasCasosLimite();
+    pruebasSinBola();
+    pruebasAcomodo();
     pruebasMarcador();
     std::printf("\n%s: %d fallo(s)\n", fallos == 0 ? "TODO OK" : "HAY FALLOS", fallos);
     return fallos == 0 ? 0 : 1;
