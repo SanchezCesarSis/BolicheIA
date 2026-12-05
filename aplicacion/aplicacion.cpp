@@ -466,9 +466,7 @@ void procesarVideo() {
     // (pinosEnPieEsperados). El segundo tiro se mide contra esta base:
     // caidos = cache - enPie detectado tras el segundo tiro. Solo es valido
     // para el tiro siguiente del mismo jugador y frame.
-    int cachePiePrimerTiro = -1;
-    int cacheFrame = -1;
-    int cacheJugador = -1;
+    CachePrimerTiro cache;
     // Ultimo cuadro con la bola en escena: la pausa del primer tiro no se
     // dispara a mitad del tiro de la bola, sino cuando la barra queda sola.
     int64_t ultimaBolaAppMs = -1000000;
@@ -476,6 +474,11 @@ void procesarVideo() {
     // Aviso para el operador (p. ej. conteo imposible descartado). Se borra
     // al registrar el siguiente tiro, automatico o manual.
     std::string alertaHUD;
+
+    // Bola vista durante la pausa de acomodo: ese tiro no se puede medir
+    // (no se cuentan pinos). Se avisa una vez por pausa al operador.
+    int cuadrosBolaEnPausa = 0;
+    bool avisoBolaEnPausa = false;
 
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
     // la captura si se cierra la app antes del final del barrido).
@@ -668,6 +671,22 @@ void procesarVideo() {
                 ignorarPinosHastaMs = 0;
             pausaMaquina = (ahora < ignorarPinosHastaMs);
 
+            // Bola durante la pausa (2+ cuadros seguidos, como el armado del
+            // tiro): la maquina normalmente no deja tirar en este ciclo, asi
+            // que es un caso raro; si pasa, el tiro no se cuenta solo.
+            if (pausaMaquina && hayBola) {
+                ++cuadrosBolaEnPausa;
+                if (cuadrosBolaEnPausa >= SeguimientoTiros::CUADROS_BOLA && !avisoBolaEnPausa) {
+                    avisoBolaEnPausa = true;
+                    alertaHUD = "Bola durante la pausa de acomodo: si fue un tiro, "
+                                "ingresalo con el teclado";
+                    std::cout << "AVISO: " << alertaHUD << std::endl;
+                }
+            } else {
+                cuadrosBolaEnPausa = 0;
+            }
+            if (!pausaMaquina) avisoBolaEnPausa = false;
+
             // Solo cuentan los pinos validados durante 0.5 s, maximo 10.
             // Durante el barrido no se descartan (la barra los tapa).
             int pinosRack = -1;
@@ -720,13 +739,7 @@ void procesarVideo() {
             // Base del segundo tiro: los pinos en pie que dejo el primer
             // tiro, guardados en cache. La deteccion del segundo tiro se
             // compara contra ella para registrar los verdaderos caidos.
-            int pieCache = -1;
-            if (cachePiePrimerTiro >= 0 &&
-                juego.indiceJugadorActual() == cacheJugador &&
-                juego.jugadorActual().frameActual() == cacheFrame &&
-                juego.jugadorActual().numeroTiro() == 2) {
-                pieCache = cachePiePrimerTiro;
-            }
+            const int pieCache = cache.pieParaTiroActual(juego);
 
             // El seguimiento se actualiza tambien durante la pausa: solo
             // procesa la barra, sin contar pinos.
@@ -741,31 +754,26 @@ void procesarVideo() {
             // Los puntos se registran al caer los pinos, sin esperar la barra.
             if (pinosCaidos >= 0) {
                 std::string mensaje;
-                const bool eraPrimerTiro = (juego.jugadorActual().numeroTiro() == 1);
-                const int marcoFrame = juego.jugadorActual().frameActual();
-                const int marcoJugador = juego.indiceJugadorActual();
-                if (registrarPuntos(juego, pinosCaidos, mensaje)) {
+                // registrarConCache confirma antes un cambio de turno
+                // pendiente, asi el cache queda con el jugador que tiro.
+                if (registrarConCache(juego, cache, pinosCaidos, false, mensaje)) {
                     ultimoTiro = pinosCaidos;
-                    // Cache del primer tiro: lo que queda en pie es el TOPE
-                    // del segundo tiro (los caidos se miden con lo que la IA
-                    // ve antes y despues, sin pasar de este tope).
-                    if (eraPrimerTiro) {
-                        const int pie = juego.pinosEnPieEsperados();
-                        cachePiePrimerTiro = (pie >= 0) ? pie : -1;
-                        cacheFrame = marcoFrame;
-                        cacheJugador = marcoJugador;
-                    } else if (juego.jugadorActual().numeroTiro() != 2) {
-                        cachePiePrimerTiro = -1;
-                    }
-                    ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
                     alertaHUD.clear();
-                    std::cout << mensaje << " (pausa de acomodo "
-                              << (MS_PAUSA_MAQUINA / 1000) << " s)" << std::endl;
+                    if (seguimiento.registroAlReanudar()) {
+                        // El tiro se cerro al terminar la pausa: la maquina
+                        // ya recoloco los pinos, no se abre otra pausa.
+                        std::cout << mensaje << " (al terminar la pausa)" << std::endl;
+                    } else {
+                        ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
+                        std::cout << mensaje << " (pausa de acomodo "
+                                  << (MS_PAUSA_MAQUINA / 1000) << " s)" << std::endl;
+                    }
                 } else {
                     // Conteo imposible: no se toca el marcador. El tiro si
                     // ocurrio, asi que la maquina igual recoloca los pinos:
                     // se aplica la pausa de acomodo para no contar ese ciclo.
-                    ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
+                    if (!seguimiento.registroAlReanudar())
+                        ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
                     alertaHUD = mensaje;
                     std::cout << "AVISO: " << mensaje << std::endl;
                 }
@@ -893,9 +901,18 @@ void procesarVideo() {
             juego.reiniciar(nombres);
             seguimiento.reiniciar();
             ignorarPinosHastaMs = 0;
-            cachePiePrimerTiro = -1;
-            cacheFrame = -1;
-            cacheJugador = -1;
+            cache.limpiar();
+            // Partida nueva: tambien se olvidan los pinos validados, la
+            // imagen anterior del detector de barra y la ultima bola.
+            validador = ValidadorPinos();
+            detectorBarra.reiniciar();
+            ultimaBolaAppMs = -1000000;
+            pinosEnPie = 0;
+            pinosValidadosPrevios = -1;
+            barraPrevia = false;
+            bolaPrevia = false;
+            cuadrosBolaEnPausa = 0;
+            avisoBolaEnPausa = false;
             pausaMaquina = false;
             ultimoTiro = -1;
             alertaHUD.clear();
@@ -908,18 +925,22 @@ void procesarVideo() {
             }
         } else if (tecla == 't' || tecla == 'T') {
             std::string mensaje;
-            if (registrarTiro(juego, 10, mensaje)) {
+            if (registrarConCache(juego, cache, 10, true, mensaje)) {
                 ultimoTiro = 10;
                 alertaHUD.clear();
+                // La vision no debe registrar este tiro otra vez.
+                seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
             } else {
                 alertaHUD = mensaje;
             }
             std::cout << "Tiro manual (strike): " << mensaje << std::endl;
         } else if (tecla >= '0' && tecla <= '9') {
             std::string mensaje;
-            if (registrarTiro(juego, tecla - '0', mensaje)) {
+            if (registrarConCache(juego, cache, tecla - '0', true, mensaje)) {
                 ultimoTiro = tecla - '0';
                 alertaHUD.clear();
+                // La vision no debe registrar este tiro otra vez.
+                seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
             } else {
                 alertaHUD = mensaje;
             }
