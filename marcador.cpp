@@ -148,6 +148,7 @@ void BowlingGame::reiniciar(const std::vector<std::string>& nombres) {
     terminado_ = false;
     cambioPendiente_ = false;
     framePendiente_ = -1;
+    ultimoJugador_ = ultimoFrame_ = ultimoIndice_ = -1;
 }
 
 bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
@@ -164,6 +165,9 @@ bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
     if (!error.empty()) return false;
 
     framePendiente_ = j.frameActual();
+    ultimoJugador_ = actual_;
+    ultimoFrame_ = framePendiente_;
+    ultimoIndice_ = (int)j.frames[framePendiente_].size();
     j.registrarTiro(pinos);
     cambioPendiente_ = true;
     error.clear();
@@ -197,6 +201,71 @@ bool BowlingGame::agregarTiro(int pinos, std::string& error) {
     if (!registrarPuntos(pinos, error)) return false;
     confirmarCambioTurno();
     error.clear();
+    return true;
+}
+
+bool BowlingGame::corregirPrimerTiro(int nuevo, std::string& mensaje) {
+    if (terminado_) { mensaje = "La partida ya termino"; return false; }
+    Jugador& j = jugadores_[actual_];
+    const int fi = j.frameActual();
+    if (fi < 0) { mensaje = "El jugador ya termino"; return false; }
+    std::vector<int>& f = j.frames[fi];
+    if (f.size() != 1 || f[0] == 10) {
+        mensaje = "Solo se corrige un primer tiro abierto";
+        return false;
+    }
+    if (nuevo < 0 || nuevo >= f[0]) {
+        mensaje = "Solo se corrige hacia abajo";
+        return false;
+    }
+    mensaje = "Primer tiro corregido: " + std::to_string(f[0]) + " -> " +
+              std::to_string(nuevo);
+    f[0] = nuevo;
+    return true;
+}
+
+bool BowlingGame::corregirUltimoTiro(int nuevo, std::string& mensaje) {
+    if (ultimoJugador_ < 0) { mensaje = "No hay tiro para corregir"; return false; }
+    if (nuevo < 0 || nuevo > 10) { mensaje = "Valor fuera de 0-10"; return false; }
+    Jugador& j = jugadores_[ultimoJugador_];
+    std::vector<int>& f = j.frames[ultimoFrame_];
+    if (ultimoIndice_ >= (int)f.size()) { mensaje = "No hay tiro para corregir"; return false; }
+    const int anterior = f[ultimoIndice_];
+    if (anterior == nuevo) { mensaje = "El tiro ya vale " + std::to_string(nuevo); return false; }
+
+    // Se repiten los tiros del frame con el valor nuevo sobre un jugador de
+    // prueba: si alguna regla falla, la correccion se rechaza.
+    std::vector<int> prueba = f;
+    prueba[ultimoIndice_] = nuevo;
+    Jugador tmp(j.nombre);
+    for (int i = 0; i < ultimoFrame_; ++i) tmp.frames[i] = j.frames[i];
+    for (int t : prueba) {
+        if (tmp.frameActual() != ultimoFrame_) {
+            mensaje = "Invalido: con " + std::to_string(nuevo) + " el frame no admite ese tiro";
+            return false;
+        }
+        const std::string error = tmp.validarTiro(t);
+        if (!error.empty()) { mensaje = error; return false; }
+        tmp.registrarTiro(t);
+    }
+    f[ultimoIndice_] = nuevo;
+
+    // Turno: si hay un cambio pendiente, confirmarCambioTurno() ya decidira
+    // con el frame corregido. Si no, se recoloca aqui.
+    if (!cambioPendiente_) {
+        if (j.frameNecesitaTiro(ultimoFrame_)) {
+            // El frame vuelve a necesitar tiro (strike falso): le toca otra vez.
+            actual_ = ultimoJugador_;
+            terminado_ = false;
+        } else if (actual_ == ultimoJugador_) {
+            // El frame quedo completo (p. ej. 7 -> 10): pasa al siguiente.
+            framePendiente_ = ultimoFrame_;
+            cambioPendiente_ = true;
+            confirmarCambioTurno();
+        }
+    }
+    mensaje = "Tiro corregido (" + j.nombre + ", frame " + std::to_string(ultimoFrame_ + 1) +
+              "): " + std::to_string(anterior) + " -> " + std::to_string(nuevo);
     return true;
 }
 
@@ -268,14 +337,11 @@ bool registrarPuntos(BowlingGame& juego, int pinos, std::string& mensaje) {
         mensaje = "Puntos registrados: " + std::to_string(pinos) + " pino(s)";
         return true;
     }
-    int maximo = pinosMaximosPermitidos(juego.jugadorActual());
-    std::string error2;
-    if (maximo >= 0 && maximo != pinos && juego.registrarPuntos(maximo, error2)) {
-        mensaje = "Puntos ajustados a " + std::to_string(maximo) + " pino(s) (detectados " +
-                  std::to_string(pinos) + ": " + error + ")";
-        return true;
-    }
-    mensaje = "Tiro descartado: " + error;
+    // Un conteo imposible (p. ej. caen mas pinos de los que quedaban) es un
+    // error de la vision. NO se ajusta al maximo: eso fabricaba spares y
+    // strikes. Se descarta y el operador ingresa el tiro con el teclado.
+    mensaje = "Conteo imposible: " + std::to_string(pinos) + " pino(s) (" + error +
+              "). Ingresa el tiro con el teclado";
     return false;
 }
 
@@ -287,15 +353,47 @@ bool registrarTiro(BowlingGame& juego, int pinos, std::string& mensaje) {
         mensaje = "Tiro registrado: " + std::to_string(pinos) + " pino(s)";
         return true;
     }
-    int maximo = pinosMaximosPermitidos(juego.jugadorActual());
-    std::string error2;
-    if (maximo >= 0 && maximo != pinos && juego.agregarTiro(maximo, error2)) {
-        mensaje = "Tiro ajustado a " + std::to_string(maximo) + " pino(s) (detectados " +
-                  std::to_string(pinos) + ": " + error + ")";
-        return true;
-    }
-    mensaje = "Tiro descartado: " + error;
+    // Tecla imposible: se rechaza en vez de ajustarla en silencio.
+    mensaje = "Tiro rechazado: " + error;
     return false;
+}
+
+int CachePrimerTiro::pieParaTiroActual(const BowlingGame& juego) const {
+    if (pie < 0) return -1;
+    if (juego.indiceJugadorActual() != jugador) return -1;
+    const Jugador& j = juego.jugadorActual();
+    if (j.frameActual() != frame || j.numeroTiro() != 2) return -1;
+    return pie;
+}
+
+bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bool manual,
+                       std::string& mensaje) {
+    // Primero se cierra el cambio de turno pendiente (barra no vista): asi el
+    // jugador y el frame que se anotan son los del tiro que se registra.
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
+
+    const int jugador = juego.indiceJugadorActual();
+    const int frame = juego.jugadorActual().frameActual();
+    const bool eraPrimerTiro = (juego.jugadorActual().numeroTiro() == 1);
+
+    const bool ok = manual ? registrarTiro(juego, pinos, mensaje)
+                           : registrarPuntos(juego, pinos, mensaje);
+    if (!ok) return false;
+    // El turno pasa en cuanto se registran los puntos (no espera a la barra):
+    // si el frame se completo el siguiente jugador es seguro, y si no, sigue
+    // el mismo. Asi el tablero nunca muestra al jugador equivocado.
+    if (juego.cambioTurnoPendiente()) juego.confirmarCambioTurno();
+
+    if (eraPrimerTiro) {
+        // Se lee del jugador que tiro: en un tiro manual el turno ya avanzo.
+        const int pie = juego.jugadores()[jugador].pinosEnPieEsperados();
+        cache.pie = (pie >= 0) ? pie : -1;
+        cache.frame = frame;
+        cache.jugador = jugador;
+    } else {
+        cache.limpiar();
+    }
+    return true;
 }
 
 static void putCentrado(cv::Mat& img, const std::string& text, cv::Rect area,
@@ -325,7 +423,31 @@ static std::vector<std::string> dividirSimbolos(const std::string& texto) {
     return out;
 }
 
-cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro, double escala) {
+TipoResultado tipoUltimoTiro(const BowlingGame& juego, int& pinos) {
+    pinos = -1;
+    if (!juego.hayUltimoTiro()) return TipoResultado::NINGUNO;
+    const int jug = juego.ultimoJugador(), fr = juego.ultimoFrame(), idx = juego.ultimoIndice();
+    if (jug < 0 || jug >= (int)juego.jugadores().size()) return TipoResultado::NINGUNO;
+    const Jugador& j = juego.jugadores()[jug];
+    if (fr < 0 || fr >= (int)j.frames.size() || idx < 0 || idx >= (int)j.frames[fr].size())
+        return TipoResultado::NINGUNO;
+    const std::vector<int>& t = j.frames[fr];
+    // Pinos en pie antes del tiro idx (el rack se repone al quedar en 0).
+    int enPie = 10;
+    bool rackNuevo = true;   // rack recien puesto (inicio o tras strike/spare en el 10)
+    for (int k = 0; k < idx; ++k) {
+        enPie -= t[k];
+        rackNuevo = enPie <= 0;
+        if (rackNuevo) enPie = 10;
+    }
+    pinos = t[idx];
+    if (pinos == 10 && rackNuevo) return TipoResultado::STRIKE;
+    if (pinos > 0 && pinos == enPie) return TipoResultado::SPARE;
+    return TipoResultado::PINOS;
+}
+
+cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro, double escala,
+                        bool resaltarRevision) {
     if (escala <= 0.0) escala = 1.0;
     auto px = [escala](double v) { return (int)std::lround(v * escala); };
     auto fuente = [escala](double v) { return v * escala; };
@@ -430,8 +552,15 @@ cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro
             }
 
             cv::line(img, cv::Point(x, y), cv::Point(x, y + alto_fila), LINEA, grosor(1));
-            // Resaltamos el frame en curso del jugador actual
-            if (esActual && fi == j.frameActual()) {
+            // Resaltamos el frame en curso del jugador actual. En revision
+            // (tiro dudoso) va en naranja y mas grueso.
+            if (resaltarRevision && esActual && fi == j.frameActual()) {
+                const cv::Rect r(x + px(2), y + px(2), ancho_frame - px(4), alto_fila - px(4));
+                cv::Mat zona = img(r & cv::Rect(0, 0, img.cols, img.rows));
+                cv::Mat naranja(zona.size(), zona.type(), cv::Scalar(0, 140, 255));
+                cv::addWeighted(naranja, 0.35, zona, 0.65, 0.0, zona);
+                cv::rectangle(img, r, cv::Scalar(0, 140, 255), grosor(3));
+            } else if (esActual && fi == j.frameActual()) {
                 cv::rectangle(img, cv::Rect(x + px(2), y + px(2), ancho_frame - px(4), alto_fila - px(4)),
                               ACENTO, grosor(1));
             }

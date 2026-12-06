@@ -32,6 +32,11 @@ add_executable(Boliche_inteligente
         aplicacion/aplicacion.h
         interfaz/interfaz.cpp
         interfaz/interfaz.h
+        interfaz/aviso_pista.h
+        interfaz/tablero.cpp
+        interfaz/tablero.h
+        interfaz/texto.h
+        vision/mapa_pinos.h
         vision/detector_barra.cpp
         vision/detector_barra.h
         vision/detector_yolo.cpp
@@ -42,7 +47,8 @@ add_executable(Boliche_inteligente
         vision/seguimiento_tiros.h
         vision/tipos.h
         vision/validador_pinos.cpp
-        vision/validador_pinos.h)
+        vision/validador_pinos.h
+        vision/verificador_acomodo.h)
 
 target_include_directories(Boliche_inteligente PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -54,6 +60,16 @@ target_compile_definitions(Boliche_inteligente PRIVATE
 
 # Enlazamos automáticamente todas las librerías
 target_link_libraries(Boliche_inteligente ${OpenCV_LIBS} "${ORT_ROOT}/lib/onnxruntime.lib")
+
+# Pruebas de reglas y conteo de pinos (sin camara ni modelo). Es un ejecutable
+# aparte: no forma parte de la app. Ver tests/test_reglas.cpp.
+add_executable(test_reglas
+        tests/test_reglas.cpp
+        marcador.cpp
+        interfaz/tablero.cpp
+        vision/seguimiento_tiros.cpp)
+target_include_directories(test_reglas PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(test_reglas ${OpenCV_LIBS})
 
 # Al ejecutar desde CLion, la carpeta de CUDA se añade al PATH del proceso
 set_target_properties(Boliche_inteligente PROPERTIES

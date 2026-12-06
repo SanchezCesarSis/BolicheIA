@@ -20,11 +20,20 @@ inline constexpr int CLASES = 3; // 0 = Bola, 1 = Bolo (pino), 2 = Barra barredo
 // de 0.09-0.20 sobre pinos amontonados, pero no fabrican tiros: para armar el
 // cierre hace falta un rack en pie y el cierre lo sigue dando la barra.
 inline constexpr float UMBRAL_BOLA = 0.08f;
-inline constexpr float UMBRAL_BOLO = 0.45f;
+inline constexpr float UMBRAL_BOLO = 0.40f;   // v4: antes 0.45 (pino tapado por el reflejo del 1)
 inline constexpr float UMBRAL_BARRA = 0.45f;
 
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
+
+// Diagrama de pinos del tablero (orientacion de la camara respecto al rack):
+// - MAPA_PINOS_ATRAS_ARRIBA: true si la fila de atras (7-8-9-10) se ve ARRIBA
+//   en la imagen (camara de frente al rack, como el jugador).
+// - MAPA_PINOS_ESPEJO: true si el pino 7 se ve a la DERECHA de la imagen.
+// Si el diagrama sale volteado de arriba a abajo, cambiar el primero; si sale
+// volteado de izquierda a derecha, el segundo.
+inline constexpr bool MAPA_PINOS_ATRAS_ARRIBA = true;
+inline constexpr bool MAPA_PINOS_ESPEJO = false;
 
 // Seguimiento del tiro (para saber cuando termina y cuantos pinos cayeron)
 inline constexpr int CUADROS_BARRA = 3;          // detecciones de barra para confirmar el barrido
@@ -55,6 +64,13 @@ inline constexpr int64_t MS_CAIDA = 450;
 // Ventana para medir el rack en pie (los pinos estan quietos, se toleran
 // parpadeos de la deteccion). El rack solo crece, nunca se resta.
 inline constexpr int64_t MS_RACK = 1200;
+
+// Base minima de un pino en pie, como fraccion del alto del cuadro. Lo que
+// queda mas arriba es fondo o maquina. 0.39 es el valor validado con los
+// videos (fila trasera ~0.41 a 1080p). Con la camara del foso actual los
+// pinos del deck de la maquina quedan en ~0.42 y la fila trasera real en
+// ~0.49-0.54: ahi conviene BOLICHEIA_PINO_BASE_MIN=0.45.
+inline constexpr double PINO_BASE_MIN = 0.39;
 
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 4;
