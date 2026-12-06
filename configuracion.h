@@ -23,6 +23,13 @@ inline constexpr float UMBRAL_BOLA = 0.08f;
 inline constexpr float UMBRAL_BOLO = 0.45f;
 inline constexpr float UMBRAL_BARRA = 0.45f;
 
+// Segunda pasada para pinos tapados (version-5). Un pino que solo asoma la
+// cabeza detras de otro (el 5 detras del 1) sale con confianza baja. Entre
+// este umbral y UMBRAL_BOLO la caja solo se acepta si queda detras de un
+// pino detectado con confianza normal (ver vision/oclusion.h). El resto de
+// la imagen sigue con el umbral normal, asi no aparecen pinos fantasma.
+inline constexpr float UMBRAL_BOLO_TAPADO = 0.25f;
+
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
 

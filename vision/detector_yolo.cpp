@@ -123,13 +123,18 @@ std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int a
         luzAzul ? 0.38f : UMBRAL_BARRA
     };
 
+    // Pinos: se decodifica hasta el umbral de la segunda pasada; lo que queda
+    // por debajo del umbral normal sale marcado como "debil".
+    float umbralesDecodificar[CLASES] = {umbrales[0], umbrales[1], umbrales[2]};
+    umbralesDecodificar[1] = std::min(umbrales[1], UMBRAL_BOLO_TAPADO);
+
     detecciones.reserve(16);
     for (int clase = 0; clase < CLASES; ++clase) {
         std::vector<cv::Rect> cajas;
         std::vector<float> confianzas;
         for (int i = 0; i < num_anchors; ++i) {
             float conf = valor(4 + clase, i);
-            if (conf < umbrales[clase]) continue;
+            if (conf < umbralesDecodificar[clase]) continue;
             float cx = valor(0, i) * (anchoOriginal / (float)anchoEntrada_);
             float cy = valor(1, i) * (altoOriginal / (float)altoEntrada_);
             float w = valor(2, i) * (anchoOriginal / (float)anchoEntrada_);
@@ -140,9 +145,10 @@ std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int a
         if (cajas.empty()) continue;
 
         std::vector<int> idx;
-        cv::dnn::NMSBoxes(cajas, confianzas, umbrales[clase], NMS_THRESHOLD, idx);
+        cv::dnn::NMSBoxes(cajas, confianzas, umbralesDecodificar[clase], NMS_THRESHOLD, idx);
         for (int k : idx) {
-            detecciones.push_back({cajas[k], confianzas[k], clase});
+            detecciones.push_back({cajas[k], confianzas[k], clase,
+                                   confianzas[k] < umbrales[clase]});
         }
     }
 

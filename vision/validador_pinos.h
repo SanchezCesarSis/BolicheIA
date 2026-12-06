@@ -24,6 +24,14 @@ public:
     // para descartar un parpadeo de deteccion.
     static constexpr int64_t MS_CAIDA_TIRO = 250;
 
+    // Deck de la maquina (version-5): un pino "sube" si su base se eleva al
+    // menos esta fraccion de su alto sin cambiar de ancho (sigue derecho).
+    // Un pino derribado se inclina o se va de lado; el que levanta el deck
+    // sube en vertical. Los que suben se cuentan juntos si desaparecen
+    // dentro de MS_LEVANTADOS_JUNTOS.
+    static constexpr double FRAC_SUBIDA = 0.06;
+    static constexpr int64_t MS_LEVANTADOS_JUNTOS = 600;
+
     struct Pino {
         cv::Rect box;
         int64_t primeraVezMs = 0;
@@ -32,6 +40,13 @@ public:
         int64_t vistoMs = 0;        // tiempo real que lleva detectado
         bool confirmado = false;    // ya valido los 0.5 s: cuenta como pino
         float progreso = 0.0f;      // 0..1 de la validacion
+        // Posicion de reposo (base y ancho), promediada mientras el pino esta
+        // quieto. Sirve para ver si el deck lo esta subiendo.
+        float baseReposo = -1.0f;
+        float anchoReposo = 0.0f;
+        float altoReposo = 0.0f;
+        bool subiendo = false;      // ultima vista: subia derecho (deck)
+        bool tapado = false;        // se sostiene porque otro pino lo tapa
     };
 
     // detecciones: cajas de la clase "Bolo" del cuadro actual.
@@ -55,6 +70,12 @@ public:
     // mientras hay bola en juego: un pino que deja de verse tras el tiro se
     // cuenta como derribado sin esperar la tolerancia larga.
     int enPieRecientesTiro(int64_t ahoraMs) const;
+
+    // Pinos confirmados que dejaron de verse (hace mas de MS_CAIDA_TIRO y
+    // siguen en la lista) y que en su ultima vista subian derechos, contados
+    // en el grupo mas grande que desaparecio dentro de MS_LEVANTADOS_JUNTOS.
+    // Es el deck levantando el rack. Devuelve 0 si son menos de 2.
+    int levantadosPorMaquina(int64_t ahoraMs) const;
 
     const std::vector<Pino>& pines() const { return pines_; }
 
@@ -81,6 +102,10 @@ private:
     // grande (el pino desaparecio) se reinicia: no se valida un pino sumando
     // apariciones sueltas separadas por segundos.
     static void sumarPresencia(Pino& p, int64_t ahoraMs);
+
+    // Compara la caja actual con la de reposo: marca si sube derecho y, si
+    // esta quieto, actualiza el reposo.
+    static void medirSubida(Pino& p);
 
     std::vector<Pino> pines_;
     int64_t ultimaVistaGlobalMs_ = 0;   // ultima vez que se vio cualquier pino

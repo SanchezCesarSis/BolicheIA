@@ -14,7 +14,8 @@ int limitar(int valor, int minimo, int maximo) {
 
 int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                                  int pinosRack, int pinosAhora, int64_t msUltimoPino,
-                                 int maxEnPie, bool pausaPinos, int pieCache) {
+                                 int maxEnPie, bool pausaPinos, int pieCache,
+                                 int pinosLevantados) {
     if (pinosEnPie < 0) return -1;      // sin informacion de pinos
     if (maxEnPie < 0 || maxEnPie > 10) maxEnPie = 10;
     if (escenaDesdeMs_ == 0) escenaDesdeMs_ = ahoraMs;   // arranque: escena aun no lista
@@ -76,6 +77,8 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         ultimaBolaValidaMs_ = 0;
         pendienteDesdeMs_ = 0;
         conteoAlArmarValido_ = false;
+        levantadosMaquina_ = 0;
+        levantadosMs_ = 0;
         if (!hayBarra) {
             enBarrido_ = false;
             cuadrosBarra_ = 0;
@@ -135,6 +138,20 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // un tiro se ignora un momento el rack para no recontar los pinos que
         // acaban de caer (siguen en la ventana de MS_RACK).
         if (ahoraMs >= ignorarRackHastaMs_ && rack > pinosAntes_) pinosAntes_ = rack;
+
+        // Deck de la maquina sin bola vista (version-5). Si los pinos que
+        // desaparecen lo hicieron subiendo derechos y juntos, es la maquina
+        // levantandolos tras un tiro nulo (la bola oscura no se vio). Se
+        // guarda el maximo medido: el validador olvida esos pinos a los 1.3 s
+        // y el registro sin bola llega despues.
+        if (levantadosMs_ > 0 && (ahoraMs - levantadosMs_) > MS_TIRO_POR_CAIDA) {
+            levantadosMaquina_ = 0;
+            levantadosMs_ = 0;
+        }
+        if (pinosLevantados > 0 && !bolaVista_ && !puntosRegistrados_) {
+            levantadosMaquina_ = std::max(levantadosMaquina_, pinosLevantados);
+            levantadosMs_ = ahoraMs;
+        }
 
         // Base MEDIDA: maximo de pinos que la IA vio de verdad desde el ultimo
         // tiro (ventana MS_RACK, asi los parpadeos no la bajan). Los caidos se
@@ -262,8 +279,18 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
             caidaSinBolaReciente && pinosAntes_ > 0 &&
             (baseMedida - ahoraCuenta) >= MIN_CAIDA_SIN_BOLA &&
             (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_SIN_BOLA) {
-            const int caidos = baseMedida - ahoraCuenta;
-            const int r = registrarCaidos(caidos, ahoraCuenta, ahoraMs);
+            const int bruto = baseMedida - ahoraCuenta;
+            if (levantadosMaquina_ > 0) {
+                // Los pinos que subio el deck siguen en pie para el jugador:
+                // solo cuentan los que cayeron de otra forma.
+                const int levantados = std::min(levantadosMaquina_, bruto);
+                const int caidos = bruto - levantados;
+                const int r = registrarCaidos(caidos, baseMedida - caidos, ahoraMs);
+                cierreTexto_ += " [sin bola: la maquina levanto " + std::to_string(levantados) +
+                                " pinos" + (caidos == 0 ? ", tiro nulo]" : "]");
+                return r;
+            }
+            const int r = registrarCaidos(bruto, ahoraCuenta, ahoraMs);
             cierreTexto_ += " [sin bola detectada]";
             return r;
         }
@@ -372,10 +399,18 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                         // Con la bola en juego solo cuenta una caida que
                         // empezo dentro de la ventana de la bola.
                         const bool caidaDeLaBola = !tiroEnCurso_ || caidaDentroDeVentana();
-                        const int caidos =
+                        int caidos =
                             (cayoDesdeElArme && caidaDeLaBola)
                                 ? limitar(baseCierre - piePreBarrido, 0, 10)
                                 : 0;
+                        // Sin bola vista, los pinos que subio el deck no son
+                        // del jugador (version-5): se descuentan.
+                        const bool maquinaSinBola =
+                            !tiroEnCurso_ && levantadosMaquina_ > 0 && caidos > 0;
+                        if (maquinaSinBola) {
+                            caidos = std::max(0, caidos - levantadosMaquina_);
+                            despues = limitar(baseCierre - caidos, 0, pinosAntes_);
+                        }
                         const bool rackRecuperado =
                             (pinosRack >= 0) && (pinosRack >= pinosAntes_);
                         permiteSoloBola_ =
@@ -397,7 +432,8 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                             ((ahoraMs - ultimaBolaValidaMs_) <= MS_TIRO_POR_CAIDA);
                         const bool registra =
                             (pinosAntes_ > 0) &&
-                            ((caidos > 0 &&
+                            ((maquinaSinBola && caidaReciente && sinBolaCercana) ||
+                             (caidos > 0 &&
                               (tiroEnCurso_ ||
                                (caidaReciente && !rackRecuperado &&
                                 sinBolaCercana))) ||
@@ -406,6 +442,10 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
 
                         if (registra) {
                             registrarCaidos(caidos, despues, ahoraMs);
+                            if (maquinaSinBola)
+                                cierreTexto_ += caidos == 0
+                                    ? " [sin bola: la maquina levanto los pinos, tiro nulo]"
+                                    : " [sin bola: se descontaron pinos que levanto la maquina]";
                             // El mismo barrido que permitio medir la
                             // canaleta confirma el cambio de tiro.
                             confirmarCambio(ahoraMs);
@@ -501,6 +541,8 @@ void SeguimientoTiros::tiroManual(int64_t ahoraMs, int enPieEsperado) {
     registroSinBola_ = false;
     inicioCaidaMs_ = 0;
     escenaDesdeMs_ = ahoraMs;
+    levantadosMaquina_ = 0;
+    levantadosMs_ = 0;
     cierreTexto_ = "Tiro manual: seguimiento reiniciado (no se registra otra vez)";
     cierreNuevo_ = true;
 }
@@ -532,6 +574,8 @@ int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahor
     bolaCuadros_ = 0;
     ultimaCaidaMs_ = 0;
     conteoAlArmarValido_ = false;
+    levantadosMaquina_ = 0;
+    levantadosMs_ = 0;
 
     cierreTexto_ = "Puntos: rack=" + std::to_string(antesBarrido_) +
                    " enPie=" + std::to_string(enPieDespues) +
@@ -618,6 +662,8 @@ void SeguimientoTiros::reiniciar() {
     conteoAlArmar_ = 0;
     registroAlReanudar_ = false;
     inicioCaidaMs_ = 0;
+    levantadosMaquina_ = 0;
+    levantadosMs_ = 0;
     escenaDesdeMs_ = 0;
     barraEnEscenaLista_ = false;
     registroSinBola_ = false;

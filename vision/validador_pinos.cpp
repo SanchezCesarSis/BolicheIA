@@ -1,5 +1,7 @@
 #include "vision/validador_pinos.h"
 
+#include "vision/oclusion.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -88,6 +90,8 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         sumarPresencia(p, ahoraMs);
         p.box = cajas[par.det];
         p.ultimaVistaIAms = ahoraMs;
+        p.tapado = false;
+        medirSubida(p);
         ultimaVistaGlobalMs_ = ahoraMs;
     }
 
@@ -96,7 +100,26 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         Pino& p = pines_[pi];
         // La barra tapa los pinos ya validados: no se descartan mientras
         // esta bajada.
-        if (pausar && p.confirmado) p.ultimaVezMs = ahoraMs;
+        if (pausar && p.confirmado) {
+            p.ultimaVezMs = ahoraMs;
+            continue;
+        }
+        // Memoria del pino tapado (version-5): un pino confirmado que deja de
+        // verse mientras el pino de enfrente sigue en pie y visible se da
+        // por parado (el 5 detras del 1, el 8 detras del 2). Solo se suelta
+        // cuando el de enfrente cae o se va; si despues ya no aparece, cae.
+        p.tapado = false;
+        if (!p.confirmado) continue;
+        for (size_t fi = 0; fi < pines_.size(); ++fi) {
+            if (fi == pi || !pinoUsado[fi] || !pines_[fi].confirmado) continue;
+            if (!pinoDetrasDe(p.box, pines_[fi].box)) continue;
+            p.tapado = true;
+            p.ultimaVezMs = ahoraMs;
+            p.ultimaVistaIAms = ahoraMs;
+            // Si el deck sube al de enfrente, el de atras va con el.
+            p.subiendo = pines_[fi].subiendo;
+            break;
+        }
     }
 
     for (Pino& p : pines_)
@@ -126,6 +149,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
             nuevo.box = cajas[i];
             nuevo.primeraVezMs = nuevo.ultimaVezMs = ahoraMs;
             nuevo.ultimaVistaIAms = ahoraMs;
+            medirSubida(nuevo);
             pines_.push_back(nuevo);
         }
     }
@@ -193,6 +217,25 @@ int ValidadorPinos::enPieRecientes(int64_t ahoraMs, int64_t ventanaMs) const {
 
 int ValidadorPinos::enPieRecientesTiro(int64_t ahoraMs) const {
     return enPieRecientes(ahoraMs, MS_CAIDA_TIRO);
+}
+
+int ValidadorPinos::levantadosPorMaquina(int64_t ahoraMs) const {
+    std::vector<int64_t> tiempos;
+    for (const Pino& p : pines_) {
+        if (!p.confirmado || !p.subiendo || p.ultimaVistaIAms <= 0) continue;
+        const int64_t sinVer = ahoraMs - p.ultimaVistaIAms;
+        if (sinVer > MS_CAIDA_TIRO && sinVer <= MS_PERDIDA) tiempos.push_back(p.ultimaVistaIAms);
+    }
+    if (tiempos.size() < 2) return 0;
+    std::sort(tiempos.begin(), tiempos.end());
+    // Grupo mas grande que desaparecio "casi en el mismo cuadro".
+    int mejor = 0;
+    size_t ini = 0;
+    for (size_t fin = 0; fin < tiempos.size(); ++fin) {
+        while (tiempos[fin] - tiempos[ini] > MS_LEVANTADOS_JUNTOS) ++ini;
+        mejor = std::max(mejor, (int)(fin - ini + 1));
+    }
+    return mejor >= 2 ? std::min(mejor, MAX_PINOS) : 0;
 }
 
 int64_t ValidadorPinos::ultimaVistaMs() const {
@@ -266,6 +309,33 @@ bool ValidadorPinos::mismoPino(const cv::Rect& a, const cv::Rect& b) {
     }
 
     return false;
+}
+
+void ValidadorPinos::medirSubida(Pino& p) {
+    const float base = (float)(p.box.y + p.box.height);
+    const float ancho = (float)p.box.width;
+    const float alto = (float)p.box.height;
+    if (p.baseReposo < 0.0f || p.anchoReposo <= 0.0f || p.altoReposo <= 0.0f) {
+        p.baseReposo = base;
+        p.anchoReposo = ancho;
+        p.altoReposo = alto;
+        p.subiendo = false;
+        return;
+    }
+    const float sube = p.baseReposo - base;   // > 0: la base subio en la imagen
+    const float razonAncho = ancho / p.anchoReposo;
+    const bool derecho = razonAncho >= 0.75f && razonAncho <= 1.33f;
+    p.subiendo = derecho && sube >= std::max(4.0f, (float)FRAC_SUBIDA * p.altoReposo);
+
+    // Quieto: el reposo sigue el temblor normal de la caja. Mientras se mueve
+    // se congela, asi una subida lenta tambien se acumula.
+    if (!p.subiendo && std::abs(sube) < 0.03f * p.altoReposo &&
+        razonAncho >= 0.9f && razonAncho <= 1.1f) {
+        const float a = 0.2f;
+        p.baseReposo += a * (base - p.baseReposo);
+        p.anchoReposo += a * (ancho - p.anchoReposo);
+        p.altoReposo += a * (alto - p.altoReposo);
+    }
 }
 
 void ValidadorPinos::sumarPresencia(Pino& p, int64_t ahoraMs) {

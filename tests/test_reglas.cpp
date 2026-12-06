@@ -9,7 +9,9 @@
 
 #include "interfaz/aviso_pista.h"
 #include "marcador.h"
+#include "vision/oclusion.h"
 #include "vision/seguimiento_tiros.h"
+#include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
 
 #include <cstdio>
@@ -38,12 +40,13 @@ struct Simulador {
     // Un cuadro: "vistos" son los pinos que la IA ve ahora (rack y conteo
     // corto iguales, como cuando la escena esta quieta).
     bool pausa = false;   // pausa de acomodo de la aplicacion
+    int levantados = -1;  // pinos que el deck subio (validador), -1 = sin dato
 
     int cuadro(int vistos, bool bola = false, bool barra = false, int rack = -1,
                int64_t msUltimoPino = 0) {
         t += 33;
         const int r = s.actualizar(vistos, bola, barra, t, rack >= 0 ? rack : vistos, vistos,
-                                   msUltimoPino, maxEnPie, pausa, pieCache);
+                                   msUltimoPino, maxEnPie, pausa, pieCache, levantados);
         if (r >= 0 && registrado < 0) registrado = r;
         return r;
     }
@@ -278,6 +281,128 @@ void pruebasTiroNulo() {
         for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
         comprobar(sim.registrado == 10, "Strike real, caida 1.5 s despues de la bola",
                   "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+}
+
+void pruebasDeckSinBola() {
+    std::printf("\n== Nulo con bola oscura: el deck sube los pinos (version-5) ==\n");
+
+    // La IA no ve la bola negra. La maquina sube los 10 pinos derechos y
+    // juntos: es un tiro nulo (0), no un strike.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.levantados = 10;
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 0, "Sin bola: el deck sube los 10 pinos",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0, antes 10)");
+    }
+
+    // Caen 3 sin bola y el deck se lleva los 7 que quedaban: cuentan 3.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.levantados = 7;
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 3, "Sin bola: caen 3 y el deck sube 7",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 3)");
+    }
+
+    // Strike real sin bola vista (los pinos no suben): sigue siendo 10.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.levantados = 0;
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 10, "Sin bola: strike real (nada sube)",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+
+    // Con la bola vista manda la regla de la ventana (4.13b): un strike real
+    // no se toca aunque el validador marque pinos subiendo.
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        sim.bola(10);
+        sim.levantados = 10;
+        for (int i = 0; i < 10; ++i) sim.cuadro(10);
+        for (int i = 0; i < 150 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 10, "Con bola: strike real no cambia",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+}
+
+// Cajas de la vista real (captura 05/12): pino 1 delante, pino 5 detras.
+const cv::Rect PINO1(1130, 490, 115, 310);
+const cv::Rect PINO5(1140, 420, 55, 220);
+const cv::Rect PINO4(900, 400, 55, 210);
+
+void pruebasPinoTapado() {
+    std::printf("\n== Pino tapado y deck en el validador (version-5) ==\n");
+
+    comprobar(pinoDetrasDe(PINO5, PINO1), "Geometria: el 5 queda detras del 1", "");
+    comprobar(!pinoDetrasDe(PINO4, PINO1), "Geometria: el 4 no esta detras del 1", "");
+    comprobar(!pinoDetrasDe(PINO1, PINO5), "Geometria: el 1 no esta detras del 5", "");
+
+    // 3a: el 5 deja de verse mientras el 1 sigue en pie -> sigue contando.
+    {
+        ValidadorPinos v;
+        int64_t t = 1000;
+        for (int i = 0; i < 30; ++i) v.actualizar({PINO1, PINO5, PINO4}, t += 33);
+        for (int i = 0; i < 90; ++i) v.actualizar({PINO1, PINO4}, t += 33);
+        const int conUno = v.enPieRecientes(t, MS_CAIDA);
+        comprobar(conUno == 3, "El 5 tapado 3 s con el 1 en pie",
+                  "en pie " + std::to_string(conUno) + " (esperado 3)");
+        for (int i = 0; i < 60; ++i) v.actualizar({PINO4}, t += 33);
+        const int sinUno = v.enPieRecientes(t, MS_CAIDA);
+        comprobar(sinUno == 1, "Cae el 1: el 5 tambien se suelta",
+                  "en pie " + std::to_string(sinUno) + " (esperado 1)");
+    }
+
+    // Deck: los pinos suben derechos y desaparecen juntos.
+    {
+        ValidadorPinos v;
+        int64_t t = 1000;
+        for (int i = 0; i < 30; ++i) v.actualizar({PINO1, PINO5, PINO4}, t += 33);
+        for (int k = 1; k <= 6; ++k) {
+            const cv::Point arriba(0, -6 * k);
+            v.actualizar({PINO1 + arriba, PINO5 + arriba, PINO4 + arriba}, t += 33);
+        }
+        for (int i = 0; i < 15; ++i) v.actualizar({}, t += 33);
+        const int lev = v.levantadosPorMaquina(t);
+        comprobar(lev == 3, "Deck: 3 pinos suben y desaparecen",
+                  "levantados " + std::to_string(lev) + " (esperado 3)");
+    }
+
+    // Caida normal: desaparecen sin subir -> no es la maquina.
+    {
+        ValidadorPinos v;
+        int64_t t = 1000;
+        for (int i = 0; i < 30; ++i) v.actualizar({PINO1, PINO5, PINO4}, t += 33);
+        for (int k = 1; k <= 5; ++k) {
+            // se inclinan: la caja se ensancha y baja
+            const cv::Rect a(PINO1.x - 10 * k, PINO1.y + 8 * k, PINO1.width + 25 * k, PINO1.height - 8 * k);
+            const cv::Rect b(PINO4.x - 8 * k, PINO4.y + 6 * k, PINO4.width + 15 * k, PINO4.height - 6 * k);
+            v.actualizar({a, b}, t += 33);
+        }
+        for (int i = 0; i < 15; ++i) v.actualizar({}, t += 33);
+        const int lev = v.levantadosPorMaquina(t);
+        comprobar(lev == 0, "Caida real: los pinos no suben",
+                  "levantados " + std::to_string(lev) + " (esperado 0)");
+    }
+
+    // Temblor normal de la caja (+-3 px): no cuenta como subida.
+    {
+        ValidadorPinos v;
+        int64_t t = 1000;
+        for (int i = 0; i < 60; ++i) {
+            const cv::Point temblor(0, (i % 3) - 1 * 3);
+            v.actualizar({PINO1 + temblor, PINO4 + temblor}, t += 33);
+        }
+        for (int i = 0; i < 15; ++i) v.actualizar({}, t += 33);
+        const int lev = v.levantadosPorMaquina(t);
+        comprobar(lev == 0, "Temblor de la caja y desaparecen",
+                  "levantados " + std::to_string(lev) + " (esperado 0)");
     }
 }
 
@@ -599,6 +724,8 @@ int main() {
     pruebasCasosLimite();
     pruebasSinBola();
     pruebasTiroNulo();
+    pruebasDeckSinBola();
+    pruebasPinoTapado();
     pruebasTurnoYAviso();
     pruebasCanaleta();
     pruebasAcomodo();

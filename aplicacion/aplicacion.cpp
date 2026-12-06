@@ -6,6 +6,7 @@
 #include "marcador.h"
 #include "vision/detector_barra.h"
 #include "vision/detector_yolo.h"
+#include "vision/oclusion.h"
 #include "vision/preprocesado.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/validador_pinos.h"
@@ -422,6 +423,7 @@ void procesarVideo() {
     // Diagnostico en vivo: cambios de estado que se registran en consola
     int contador_cuadros = 0;
     int pinosValidadosPrevios = -1;
+    int levantadosPrevios = 0;      // para avisar en consola cuando sube el deck
     bool barraPrevia = false;
     bool bolaPrevia = false;
 
@@ -633,7 +635,9 @@ void procesarVideo() {
                 if (d.clase == 1) {
                     // Solo cajas con forma de pino en pie: las tumbadas, las
                     // gigantes y las de la maquina son los "pinos fantasma".
-                    if (cajaPinoPlausible(d.box, width, height)) cajasPinos.push_back(d.box);
+                    // Las debiles (segunda pasada) se revisan despues.
+                    if (!d.debil && cajaPinoPlausible(d.box, width, height))
+                        cajasPinos.push_back(d.box);
                 } else if (d.clase == 0) {
                     if (cajaBolaPlausible(d.box, width, height)) hayBola = true;
                 } else if (d.clase == 2 && barraIAPlausible(d.box, width, height)) {
@@ -641,6 +645,22 @@ void procesarVideo() {
                     hayBarra = true;
                     barraPorIA = true;
                     if (barraDetectada.empty()) barraDetectada = d.box;
+                }
+            }
+
+            // Segunda pasada (version-5): un pino de confianza baja solo cuenta
+            // si queda detras de un pino de confianza normal (pino tapado).
+            {
+                const size_t fuertes = cajasPinos.size();
+                for (const Deteccion& d : detecciones) {
+                    if (d.clase != 1 || !d.debil) continue;
+                    if (!cajaPinoPlausible(d.box, width, height)) continue;
+                    for (size_t i = 0; i < fuertes; ++i) {
+                        if (pinoDetrasDe(d.box, cajasPinos[i])) {
+                            cajasPinos.push_back(d.box);
+                            break;
+                        }
+                    }
                 }
             }
 
@@ -709,6 +729,7 @@ void procesarVideo() {
             int pinosRack = -1;
             int pinosAhora = -1;
             int64_t msUltimoPino = -1;
+            int pinosLevantados = -1;
             if (!pausaMaquina) {
                 pinosEnPie = validador.actualizar(cajasPinos, ahora, hayBarra);
 
@@ -726,6 +747,12 @@ void procesarVideo() {
                 }
                 const int64_t ultimaVista = validador.ultimaVistaMs();
                 msUltimoPino = (ultimaVista > 0) ? (ahora - ultimaVista) : -1;
+                // Pinos que el deck se llevo subiendolos (tiro nulo sin bola).
+                pinosLevantados = validador.levantadosPorMaquina(ahora);
+                if (pinosLevantados > 0 && pinosLevantados != levantadosPrevios)
+                    std::cout << "Deck: " << pinosLevantados
+                              << " pinos subieron juntos (la maquina)" << std::endl;
+                levantadosPrevios = pinosLevantados;
             }
 
             // Cambios de estado: sirven para ver en consola por que no registra
@@ -763,7 +790,7 @@ void procesarVideo() {
             const int pinosCaidos =
                 seguimiento.actualizar(pinosEnPie, hayBola, hayBarra, ahora, pinosRack,
                                        pinosAhora, msUltimoPino, maxEnPie, pausaMaquina,
-                                       pieCache);
+                                       pieCache, pinosLevantados);
 
             std::string cierre;
             if (seguimiento.tomarUltimoCierre(cierre)) std::cout << cierre << std::endl;

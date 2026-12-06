@@ -79,9 +79,15 @@ public:
     // guardados en cache por la aplicacion. Si es valido (>=0) es el TOPE
     // del segundo tiro: los caidos se miden como pinos vistos antes del tiro
     // menos pinos vistos despues, sin superar este tope.
+    //
+    // pinosLevantados (version-5): pinos que dejaron de verse SUBIENDO
+    // derechos y juntos (ValidadorPinos::levantadosPorMaquina). Es el deck de
+    // la maquina llevandose los pinos tras un tiro nulo. Sin bola vista esos
+    // pinos no son del jugador: se restan de la caida (nulo = 0, no strike).
     int actualizar(int pinosEnPie, bool hayBola, bool hayBarra, int64_t ahoraMs,
                    int pinosRack = -1, int pinosAhora = -1, int64_t msUltimoPino = -1,
-                   int maxEnPie = 10, bool pausaPinos = false, int pieCache = -1);
+                   int maxEnPie = 10, bool pausaPinos = false, int pieCache = -1,
+                   int pinosLevantados = -1);
 
     bool tiroEnCurso() const { return tiroEnCurso_; }
     bool enBarrido() const { return enBarrido_; }
@@ -158,6 +164,8 @@ private:
     int64_t ignorarRackHastaMs_ = 0;  // no recontar pinos viejos como rack
     bool pausaPinos_ = false;         // pausa de acomodo en curso
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
+    int levantadosMaquina_ = 0;       // pinos que el deck se llevo sin bola vista
+    int64_t levantadosMs_ = 0;        // ultima vez que se midio ese levantamiento
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa
     int64_t inicioCaidaMs_ = 0;        // cuando empezo a bajar el conteo del tiro

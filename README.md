@@ -375,6 +375,28 @@ siguiente tiro se contaba como el primero). Ahora:
 - **Cierre rápido en el 2.º tiro.** Con la bola fuera de escena 1.2 s y el conteo quieto, basta
   una detección de barra aunque los pinos sigan a la vista.
 
+### 4.13d Bola oscura y pino tapado (version-5)
+
+**Nulo con bola negra.** La regla de §4.13b solo se activa si se vio la bola. La bola negra casi
+no se detecta, así que cuando el deck subía los pinos tras un nulo se contaba strike
+(`[sin bola detectada]`). El validador ahora guarda la posición de reposo de cada pino (base y
+ancho) y marca si **sube derecho** (base ≥ 6 % de su alto más arriba, ancho igual).
+`levantadosPorMaquina()` cuenta los pinos que desaparecieron subiendo, juntos (en 600 ms, mínimo
+2). Sin bola vista, esos pinos se restan de la caída: si el deck se llevó los 10, el tiro es
+**0** (`[sin bola: la maquina levanto N pinos, tiro nulo]`); si antes cayeron 3, cuentan 3. Un
+pino derribado se inclina o se va de lado y no cuenta como subida. Con la bola vista no cambia
+nada (manda §4.13b). En consola aparece `Deck: N pinos subieron juntos`.
+
+**Pino tapado (5 detrás del 1, 8 detrás del 2).** `vision/oclusion.h` define "detrás de":
+comparten la mitad del ancho, la base del de enfrente está más abajo y la cabeza del de atrás
+asoma por arriba.
+- *Memoria:* un pino confirmado que deja de verse mientras el de enfrente sigue a la vista se
+  sigue contando en pie. Se suelta cuando el de enfrente cae; si entonces no aparece, cae.
+  Costo: si el de atrás cae solo y el de enfrente queda en pie, no se cuenta.
+- *Segunda pasada:* YOLO devuelve pinos desde `UMBRAL_BOLO_TAPADO = 0.25`. Los que quedan por
+  debajo de `UMBRAL_BOLO` solo se aceptan si están detrás de un pino de confianza normal; el
+  resto de la imagen sigue con el umbral normal. Pasan por la misma validación de 0.5 s.
+
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
 Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
@@ -731,6 +753,7 @@ validación con videos (§8.7).
 |---|---|
 | 05/12/2026 | **Boliche-2.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
+| 06/12/2026 | **version-5.** Nulo con bola oscura: el deck que sube los pinos ya no cuenta strike; memoria del pino tapado y segunda pasada con umbral 0.25 detrás de otro pino (§4.13d). Tests nuevos en `test_reglas`. **Pendiente:** prueba en pista. |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
 | 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |
