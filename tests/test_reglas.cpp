@@ -9,7 +9,9 @@
 
 #include "interfaz/aviso_pista.h"
 #include "marcador.h"
+#include "vision/detector_barra.h"
 #include "vision/oclusion.h"
+#include "vision/preprocesado.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
@@ -406,6 +408,68 @@ void pruebasPinoTapado() {
     }
 }
 
+void pruebasBarraSobreexpuesta() {
+    std::printf("\n== Barra blanca sobreexpuesta y luz azul (version-5) ==\n");
+
+    // Detector: pista oscura, luego la barra blanca tapa casi todo el cuadro.
+    {
+        DetectorBarra d;
+        cv::Rect caja;
+        const cv::Mat oscuro(360, 640, CV_8UC1, cv::Scalar(40));
+        cv::Mat blanco = oscuro.clone();
+        blanco(cv::Rect(0, 0, 640, 300)).setTo(255);
+        for (int i = 0; i < 5; ++i) d.actualizar(oscuro, caja);
+        const bool primero = d.actualizar(blanco, caja);
+        const bool segundo = d.actualizar(blanco, caja);
+        comprobar(!primero && segundo && d.diagnostico().sobreexpuesta,
+                  "Barra blanca: se detecta al 2.o cuadro",
+                  std::string("cuadro1=") + (primero ? "si" : "no") +
+                      " cuadro2=" + (segundo ? "si" : "no"));
+        // Destello de un solo cuadro: no es barra.
+        DetectorBarra d2;
+        for (int i = 0; i < 5; ++i) d2.actualizar(oscuro, caja);
+        const bool f1 = d2.actualizar(blanco, caja);
+        const bool f2 = d2.actualizar(oscuro, caja);
+        comprobar(!f1 && !f2, "Destello de un cuadro: no es barra", "");
+        // Pinos blancos en pie (zona chica): no es barra.
+        DetectorBarra d3;
+        cv::Mat pinos = oscuro.clone();
+        for (int k = 0; k < 10; ++k) pinos(cv::Rect(100 + 45 * k, 150, 20, 120)).setTo(255);
+        bool alguno = false;
+        for (int i = 0; i < 10; ++i) alguno = d3.actualizar(pinos, caja) || alguno;
+        comprobar(!alguno, "Pinos blancos en pie: no es barra", "");
+    }
+
+    // Seguimiento: nulo sin bola en el primer tiro. La barra (ahora vista)
+    // baja, abre la pausa de 14 s y tapa los pinos: el tiro es 0, no strike.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        sim.pausa = true;
+        for (int i = 0; i < 60; ++i) sim.cuadro(10, false, true, -1, -1);
+        for (int i = 0; i < 300; ++i) sim.cuadro(10, false, false, -1, -1);
+        sim.pausa = false;
+        for (int i = 0; i < 120 && sim.registrado < 0; ++i) sim.cuadro(10);
+        comprobar(sim.registrado == 0, "Nulo sin bola: barra blanca y pausa",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0)");
+    }
+
+    // Luz azul: a la IA le llega el canal verde en gris. Pino cian brillante,
+    // fondo azul/morado oscuro en verde.
+    {
+        cv::Mat cuadro(360, 640, CV_8UC3, cv::Scalar(150, 10, 60));      // BGR morado-azul
+        cuadro(cv::Rect(300, 100, 40, 150)).setTo(cv::Scalar(240, 220, 90)); // pino cian
+        bool luzAzul = false;
+        const cv::Mat ia = prepararParaIA(cuadro, luzAzul, true);
+        const cv::Vec3b pino = ia.at<cv::Vec3b>(175, 320);
+        const cv::Vec3b fondo = ia.at<cv::Vec3b>(30, 30);
+        const bool gris = pino[0] == pino[1] && pino[1] == pino[2];
+        comprobar(luzAzul && gris && pino[1] > fondo[1] + 100,
+                  "Luz azul: canal verde, pino claro sobre fondo oscuro",
+                  "pino=" + std::to_string(pino[1]) + " fondo=" + std::to_string(fondo[1]));
+    }
+}
+
 void pruebasTurnoYAviso() {
     std::printf("\n== Turno al registrar y aviso ESPERE / TU TURNO ==\n");
     std::string m;
@@ -726,6 +790,7 @@ int main() {
     pruebasTiroNulo();
     pruebasDeckSinBola();
     pruebasPinoTapado();
+    pruebasBarraSobreexpuesta();
     pruebasTurnoYAviso();
     pruebasCanaleta();
     pruebasAcomodo();

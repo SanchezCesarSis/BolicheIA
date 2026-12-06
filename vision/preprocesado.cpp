@@ -36,7 +36,14 @@ InfoGris analizarGris(const cv::Mat& bgr, bool forzarBlancoYNegro) {
     double maxDif = 0.0;
     cv::minMaxLoc(difRG, nullptr, &maxDif);
     info.esBlancoYNegro = (maxDif < 5.0);
-    if (info.esBlancoYNegro) info.gris = info.canales[0];
+    if (info.esBlancoYNegro) {
+        info.gris = info.canales[0];
+    } else {
+        // Camara a color (version-5): el detector de barra por movimiento
+        // necesita la luminancia. Sin esto recibia una imagen vacia y nunca
+        // veia la barra.
+        cv::cvtColor(bgr, info.gris, cv::COLOR_BGR2GRAY);
+    }
     info.valida = true;
     return info;
 }
@@ -253,6 +260,31 @@ cv::Mat prepararParaIA(const cv::Mat& frame, bool& luzAzul, bool luzAzulPista) {
     // sube (0.83 -> 0.87) y no se pierde ningun pino.
     cv::Mat limpia;
     cv::medianBlur(frame, limpia, 3);
+
+    // Camara a color con luz azul / luz negra (version-5). El fondo y el piso
+    // quedan azul o morado y los pinos cian. En el canal VERDE los pinos
+    // brillan (el cian lleva mucho verde) y el fondo azul y el piso morado
+    // quedan oscuros: es el "pino blanco sobre fondo oscuro" con el que el
+    // modelo funciona. A la IA se le da ese canal en gris con un contraste
+    // local suave; la ventana de la camara sigue a color.
+    if (!CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
+        bool azul = luzAzulPista;
+        if (!azul) {
+            const cv::Scalar m = cv::mean(limpia);
+            const double rg = (m[1] + m[2]) * 0.5;
+            azul = (m[0] > 1.12 * std::max(1.0, rg)) && (m[0] - rg > 6.0);
+        }
+        if (azul) {
+            luzAzul = true;
+            cv::Mat verde;
+            cv::extractChannel(limpia, verde, 1);
+            static cv::Ptr<cv::CLAHE> claheVerde = cv::createCLAHE(2.0, cv::Size(8, 8));
+            claheVerde->apply(verde, verde);
+            cv::Mat salida;
+            cv::cvtColor(verde, salida, cv::COLOR_GRAY2BGR);
+            return salida;
+        }
+    }
 
     // Pista con luz azul: el fondo queda casi negro y el detector pierde los
     // pinos (sobre todo los de la fila trasera). Con la camara en B/N el

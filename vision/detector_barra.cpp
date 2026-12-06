@@ -43,6 +43,15 @@ constexpr double SALTO_Y_MAX = 0.18;  // salto vertical permitido entre cuadros
 constexpr double BRILLO_DELTA_MAX = 12.0;
 constexpr double MOV_GLOBAL_MAX = 0.55;
 
+// Barra sobreexpuesta (version-5, camara a color). Al bajar, la barra queda
+// blanca y tapa casi toda la pista; el cambio de brillo la hacia pasar por un
+// destello y se descartaba. Si en la zona de la pista hay al menos
+// BLANCO_FRACCION de pixeles casi blancos durante CUADROS_BLANCO cuadros
+// seguidos, la barra esta abajo. Un destello de un cuadro no basta.
+constexpr int BLANCO_NIVEL = 235;
+constexpr double BLANCO_FRACCION = 0.40;
+constexpr int CUADROS_BLANCO = 2;
+
 struct Banda {
     cv::Rect caja;
     double anchoRel = 0.0;
@@ -190,6 +199,7 @@ void DetectorBarra::reiniciar() {
     ultima_ = cv::Rect();
     diagnostico_ = DiagnosticoBarra();
     racha_ = 0;
+    rachaBlanca_ = 0;
 }
 
 bool DetectorBarra::actualizar(const cv::Mat& gris, cv::Rect& barra) {
@@ -207,6 +217,30 @@ bool DetectorBarra::actualizar(const cv::Mat& gris, cv::Rect& barra) {
         ultima_ = cv::Rect();
         diagnostico_ = DiagnosticoBarra();
         return false;
+    }
+
+    // Barra sobreexpuesta: se mira antes que el destello, que la descartaria.
+    {
+        const cv::Rect zona((int)std::lround(X_INI * actual.cols),
+                            (int)std::lround(Y_INI * actual.rows),
+                            (int)std::lround((X_FIN - X_INI) * actual.cols),
+                            (int)std::lround((Y_FIN - Y_INI) * actual.rows));
+        cv::Mat blanca;
+        cv::threshold(actual(zona), blanca, BLANCO_NIVEL, 255, cv::THRESH_BINARY);
+        const double fraccion = cv::countNonZero(blanca) / (double)std::max(1, zona.area());
+        rachaBlanca_ = (fraccion >= BLANCO_FRACCION) ? rachaBlanca_ + 1 : 0;
+        if (rachaBlanca_ >= CUADROS_BLANCO) {
+            diagnostico_ = DiagnosticoBarra();
+            diagnostico_.fraccionBlanca = fraccion;
+            diagnostico_.sobreexpuesta = true;
+            diagnostico_.caja = zona;
+            diagnostico_.motivo = "sobreexpuesta";
+            racha_ = 0;
+            ultima_ = cv::Rect();
+            actual.copyTo(anterior_);
+            barra = zona;
+            return true;
+        }
     }
 
     cv::Mat diferencia;

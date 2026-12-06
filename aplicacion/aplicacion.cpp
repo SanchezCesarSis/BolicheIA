@@ -763,7 +763,10 @@ void procesarVideo() {
                 pinosValidadosPrevios = pinosEnPie;
             }
             if (hayBarra != barraPrevia) {
-                const char* fuente = barraPorMovimiento ? " (movimiento)"
+                const char* fuente = (barraPorMovimiento &&
+                                      detectorBarra.diagnostico().sobreexpuesta)
+                                         ? " (sobreexpuesta)"
+                                     : barraPorMovimiento ? " (movimiento)"
                                      : barraPorIA     ? " (IA)"
                                                       : "";
                 std::cout << "Barra: " << (hayBarra ? "visible" : "fuera")

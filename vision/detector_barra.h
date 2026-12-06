@@ -17,6 +17,8 @@ struct DiagnosticoBarra {
     double brilloDentro = 0.0;     // brillo medio de la banda
     double brilloDebajo = 0.0;     // brillo medio de la pista bajo la banda
     bool destello = false;         // cambio global de exposicion
+    double fraccionBlanca = 0.0;   // pista casi blanca (barra sobreexpuesta)
+    bool sobreexpuesta = false;    // barra detectada por sobreexposicion
     int racha = 0;
     const char* motivo = "";
 };
@@ -54,6 +56,7 @@ private:
     cv::Rect ultima_;
     DiagnosticoBarra diagnostico_;
     int racha_ = 0;
+    int rachaBlanca_ = 0;   // cuadros seguidos con la pista sobreexpuesta
 };
 
 // La IA a veces marca como barra la banda oscura estatica del borde inferior.
