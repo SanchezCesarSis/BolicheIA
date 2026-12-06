@@ -391,10 +391,11 @@ de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tie
 - **Pie:** triángulo de pinos visto desde el jugador (7-8-9-10 atrás, el 1 al frente; en pie =
   blanco con borde lima, caído = solo contorno), "cayeron N" (último tiro) y "N pinos en pie".
 - **Diagrama de pinos (`vision/mapa_pinos.h`):** la IA no numera los pinos. `MapaPinos` aprende
-  solo la posición de cada uno cuando ve los 10 quietos 1.5 s (base de la caja; fila de atrás =
-  más abajo en la imagen) y después asigna cada pino en pie al lugar más cercano. Con
-  `MAPA_PINOS_ESPEJO = true` (configuracion.h) el pino 7 se ve a la derecha de la imagen, como
-  desde el foso; si el diagrama sale al revés, cambiarlo a `false`. Hasta aprender, los
+  solo la posición de cada uno cuando ve los 10 quietos 1.5 s (base de la caja) y después asigna
+  cada pino en pie al lugar más cercano. La cámara ve el rack de frente, como el jugador:
+  `MAPA_PINOS_ATRAS_ARRIBA = true` (fila 7-8-9-10 arriba en la imagen) y
+  `MAPA_PINOS_ESPEJO = false` (pino 7 a la izquierda), en configuracion.h. Si el diagrama sale
+  volteado de arriba a abajo se cambia el primero; de izquierda a derecha, el segundo. Hasta aprender, los
   círculos salen en gris. No se actualiza durante la pausa de acomodo.
 - **Nombres:** en la configuración solo se aceptan letras A-Z (sin espacios, números, ñ ni
   acentos), máximo 10.

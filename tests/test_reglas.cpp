@@ -7,6 +7,7 @@
 //
 // Uso: test_reglas.exe  -> imprime cada caso y devuelve 0 si todo pasa.
 
+#include "configuracion.h"
 #include "interfaz/aviso_pista.h"
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
@@ -459,7 +460,7 @@ void pruebasTablero() {
                 const int x = 640 + (int)((k - (tam[f] - 1) / 2.0) * 120);
                 rack.push_back(cv::Rect(x - 25, yBase[f] - 100, 50, 100));
             }
-        MapaPinos mapa(true);
+        MapaPinos mapa(true, false);
         mapa.actualizar(rack, 1000, false);
         const bool noAntes = !mapa.listo();
         mapa.actualizar(rack, 2600, false);
@@ -482,6 +483,37 @@ void pruebasTablero() {
                   std::string("aprende=") + (mapa.listo() ? "si" : "no") + " espejo=" +
                       (siete ? "ok" : "X") + " enPie=" + std::to_string(enPie) +
                       " pausa=" + (pausa ? "ok" : "X"));
+    }
+
+    // Rack visto de frente (como el jugador, configuracion por defecto): fila
+    // de atras ARRIBA en la imagen y el 7 a la izquierda.
+    {
+        std::vector<cv::Rect> rack;
+        const int tam[4] = {4, 3, 2, 1};
+        const int yBase[4] = {300, 360, 420, 490};   // 7-10 arriba, el 1 abajo
+        for (int f = 0; f < 4; ++f)
+            for (int k = 0; k < tam[f]; ++k) {
+                const int x = 640 + (int)((k - (tam[f] - 1) / 2.0) * 120);
+                rack.push_back(cv::Rect(x - 25, yBase[f] - 100, 50, 100));
+            }
+        MapaPinos mapa(MAPA_PINOS_ESPEJO, MAPA_PINOS_ATRAS_ARRIBA);
+        mapa.actualizar(rack, 1000, false);
+        mapa.actualizar(rack, 2600, false);
+        const auto pos = mapa.posiciones();
+        // 7 arriba a la izquierda, 10 arriba a la derecha, 1 abajo al centro.
+        const bool orden = pos[6].x < pos[9].x && pos[6].y < pos[0].y &&
+                           pos[0].y > pos[1].y && pos[1].x < pos[2].x;
+        std::vector<cv::Rect> quedan;
+        for (int p : {7, 10})
+            quedan.push_back(cv::Rect((int)pos[p - 1].x - 22, (int)pos[p - 1].y - 95, 46, 96));
+        mapa.actualizar(quedan, 3000, false);
+        const auto e = mapa.estado();
+        int enPie = 0;
+        for (int v : e) enPie += (v == 1);
+        const bool ok = e[6] == 1 && e[9] == 1 && enPie == 2;
+        comprobar(mapa.listo() && orden && ok,
+                  "Diagrama de frente: 7 arriba-izquierda, 1 abajo; split 7-10",
+                  std::string("orden=") + (orden ? "ok" : "X") + " enPie=" + std::to_string(enPie));
     }
 }
 

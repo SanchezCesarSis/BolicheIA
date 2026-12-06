@@ -506,7 +506,7 @@ void procesarVideo() {
     bool revisandoTiro = false;
     // Que pino (1-10) esta en pie, para el diagrama del tablero. Se aprende
     // solo cuando se ven los 10 pinos quietos.
-    MapaPinos mapaPinos(MAPA_PINOS_ESPEJO);
+    MapaPinos mapaPinos(MAPA_PINOS_ESPEJO, MAPA_PINOS_ATRAS_ARRIBA);
     // R y ESC se confirman con una segunda pulsacion dentro de 3 s.
     ConfirmacionTecla confirmacion;
     std::string textoConfirmacion;

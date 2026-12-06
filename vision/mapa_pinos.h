@@ -12,17 +12,20 @@
 //
 // La IA solo da cajas, sin numero de pino. El mapa se APRENDE solo: cuando
 // se ven los 10 pinos quietos MS_APRENDER, se guarda la base de cada uno y
-// se numeran por filas. La camara mira desde el foso: la fila de atras
-// (7-8-9-10) es la mas cercana (mas abajo en la imagen) y el pino 1 el mas
-// lejano. Con espejo = true el pino 7 queda a la DERECHA de la imagen (la
-// izquierda del jugador vista desde el foso).
+// se numeran por filas. Dos ajustes (configuracion.h):
+// - atrasArriba = true: la camara ve el rack de frente, como el jugador; la
+//   fila de atras (7-8-9-10) queda ARRIBA en la imagen y el pino 1 abajo.
+//   false: la fila de atras es la mas cercana a la camara (abajo).
+// - espejo = true: el pino 7 queda a la DERECHA de la imagen. false: a la
+//   izquierda, como lo ve el jugador.
 // Despues, cada caja en pie se asigna al lugar aprendido mas cercano.
 // ------------------------------------------------------------------
 class MapaPinos {
 public:
     static constexpr int64_t MS_APRENDER = 1500;
 
-    explicit MapaPinos(bool espejo = true) : espejo_(espejo) { estado_.fill(-1); }
+    explicit MapaPinos(bool espejo = false, bool atrasArriba = true)
+        : espejo_(espejo), atrasArriba_(atrasArriba) { estado_.fill(-1); }
 
     // enPie: cajas de los pinos que se ven en pie ahora. Durante la pausa de
     // acomodo no se actualiza (la maquina mueve los pinos).
@@ -62,16 +65,19 @@ public:
     // estado()[i] es el pino i+1: 1 en pie, 0 caido, -1 sin dato.
     const std::array<int, 10>& estado() const { return estado_; }
     const std::array<cv::Point2f, 10>& posiciones() const { return pos_; }
-    void olvidar() { *this = MapaPinos(espejo_); }
+    void olvidar() { *this = MapaPinos(espejo_, atrasArriba_); }
 
     // Numera 10 bases: devuelve, para cada pino 1-10 (indice 0-9), el indice
     // de la base que le toca.
-    static std::array<int, 10> numerar(const std::vector<cv::Point2f>& bases, bool espejo) {
+    static std::array<int, 10> numerar(const std::vector<cv::Point2f>& bases, bool espejo,
+                                       bool atrasArriba = true) {
         std::vector<int> idx(bases.size());
         for (int i = 0; i < (int)idx.size(); ++i) idx[i] = i;
-        // Mas abajo en la imagen = mas cerca de la camara = fila de atras.
-        std::sort(idx.begin(), idx.end(),
-                  [&](int a, int b) { return bases[a].y > bases[b].y; });
+        // Primero la fila de atras: arriba (y menor) si la camara ve el rack
+        // de frente, abajo (y mayor) si lo ve desde atras.
+        std::sort(idx.begin(), idx.end(), [&](int a, int b) {
+            return atrasArriba ? bases[a].y < bases[b].y : bases[a].y > bases[b].y;
+        });
         std::array<int, 10> res{};
         // Filas: 7-10 (4 pinos), 4-6 (3), 2-3 (2), 1 (1).
         const int inicioFila[4] = {0, 4, 7, 9};
@@ -100,7 +106,7 @@ private:
             bases.push_back(base(r));
             anchos.push_back((float)r.width);
         }
-        const std::array<int, 10> orden = numerar(bases, espejo_);
+        const std::array<int, 10> orden = numerar(bases, espejo_, atrasArriba_);
         for (int p = 0; p < 10; ++p) pos_[p] = bases[orden[p]];
         // Radio de asignacion: media distancia al vecino mas cercano (minimo
         // medio ancho de pino), para no confundir pinos vecinos.
@@ -117,7 +123,8 @@ private:
         listo_ = true;
     }
 
-    bool espejo_ = true;
+    bool espejo_ = false;
+    bool atrasArriba_ = true;
     bool listo_ = false;
     int64_t desde10Ms_ = -1;
     double radio_ = 0.0;
