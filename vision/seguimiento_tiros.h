@@ -62,6 +62,16 @@ public:
     // los ultimos MS_ESCENA_LISTA), el tiro se registra como 0.
     static constexpr int64_t MS_ESCENA_LISTA = 3000;
 
+    // La barra manda en los nulos (version-5). Una caida que EMPIEZA a
+    // verse a menos de este tiempo de que se detecte la barra no es del
+    // jugador: es la barra (blanca, sobreexpuesta) tapando los pinos. Un tiro
+    // real tumba los pinos segundos antes de que baje la barra. Vale con y
+    // sin bola vista, asi tampoco cuenta una "bola fantasma".
+    static constexpr int64_t MS_CAIDA_PEGADA_BARRA = 500;
+    // Excepcion: con la bola confirmada, una caida que empieza hasta 1 s
+    // despues de ella es el impacto real (la barra puede bajar pronto).
+    static constexpr int64_t MS_BOLA_CAIDA_REAL = 1000;
+
     // Actualiza el estado con el cuadro actual.
     // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
     // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
@@ -164,6 +174,10 @@ private:
     int64_t ignorarRackHastaMs_ = 0;  // no recontar pinos viejos como rack
     bool pausaPinos_ = false;         // pausa de acomodo en curso
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
+    int64_t inicioBajadaMs_ = 0;      // empezo a bajar el conteo quieto
+    int conteoAntesBajada_ = -1;      // conteo quieto antes de esa bajada
+    int64_t estableAntesBajadaMs_ = 0; // desde cuando estaba quieto ese conteo
+    int64_t cambioPrevioMs_ = 0;      // cambio de conteo anterior al ultimo
     int levantadosMaquina_ = 0;       // pinos que el deck se llevo sin bola vista
     int64_t levantadosMs_ = 0;        // ultima vez que se midio ese levantamiento
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro

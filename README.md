@@ -411,6 +411,18 @@ asoma por arriba.
   en gris con CLAHE suave (pinos cian claros, fondo azul y piso morado oscuros). La ventana
   sigue a color.
 
+### 4.13f La barra manda en los nulos (version-5)
+
+La bola negra casi no se ve y a veces aparecen "bolas fantasma"; la barra, en cambio, baja
+siempre después de cada tiro. Regla: una caída que **empieza** a verse a menos de
+`MS_CAIDA_PEGADA_BARRA = 500 ms` de que se detecte la barra es la barra tapando los pinos, no
+una caída del jugador. La foto de "lo que quedaba" es el conteo quieto de antes de esa bajada,
+y la escena se considera lista con el tiempo quieto previo. Así un nulo sin bola se registra
+**0** (antes: barrido sin tiro) y una bola fantasma seguida de la barra también da 0 (antes: 10).
+Excepción: con la bola confirmada, una caída que empieza hasta `MS_BOLA_CAIDA_REAL = 1000 ms`
+después de ella es el impacto real y se cuenta aunque la barra llegue pronto. En consola:
+`Pinos tapados por la barra al bajar: no cuentan como caida`.
+
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
 Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
@@ -767,6 +779,7 @@ validación con videos (§8.7).
 |---|---|
 | 05/12/2026 | **Boliche-2.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
+| 06/12/2026 (c) | **version-5.** La barra manda en los nulos: caída a menos de 0.5 s de la barra = la máquina (nulo sin bola y bola fantasma → 0) (§4.13f). |
 | 06/12/2026 (b) | **version-5.** Barra blanca sobreexpuesta detectada (nulo sin bola = 0); canal verde para YOLO con luz azul; luminancia con cámara a color (§4.13e). |
 | 06/12/2026 | **version-5.** Cámara a color (`CAMARA_SIEMPRE_BLANCO_Y_NEGRO = false`). Nulo con bola oscura: el deck que sube los pinos ya no cuenta strike; memoria del pino tapado y segunda pasada con umbral 0.25 detrás de otro pino (§4.13d). Tests nuevos en `test_reglas`. **Pendiente:** prueba en pista. |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |

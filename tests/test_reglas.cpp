@@ -470,6 +470,73 @@ void pruebasBarraSobreexpuesta() {
     }
 }
 
+void pruebasCaidaPegadaBarra() {
+    std::printf("\n== La barra manda en los nulos (version-5) ==\n");
+
+    // Sin bola: los pinos dejan de verse y 0.3 s despues se detecta la barra
+    // blanca (la tapo antes de confirmarse). Antes: barrido sin tiro (no se
+    // registraba nada y el turno no avanzaba). Ahora: 0.
+    for (int conPausa = 0; conPausa <= 1; ++conPausa) {
+        Simulador sim;
+        sim.quieto(10, 150);
+        for (int i = 0; i < 9; ++i) sim.cuadro(0, false, false, 0, 450 + 33 * i);
+        sim.pausa = conPausa == 1;
+        for (int i = 0; i < 60; ++i) sim.cuadro(0, false, true, 0, 800);
+        for (int i = 0; i < 300; ++i) sim.cuadro(conPausa ? 10 : 0, false, false, conPausa ? 10 : 0, 2000);
+        sim.pausa = false;
+        for (int i = 0; i < 120 && sim.registrado < 0; ++i) sim.cuadro(10);
+        comprobar(sim.registrado == 0,
+                  std::string("Nulo sin bola: pinos tapados 0.3 s antes de la barra") +
+                      (conPausa ? " (con pausa)" : ""),
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0, antes no registraba)");
+    }
+
+    // Bola fantasma: una deteccion de "bola" y 1.5 s despues la barra tapa
+    // los pinos (dentro de la ventana de 2.5 s). Antes: strike. Ahora: 0.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        sim.bola(10);
+        for (int i = 0; i < 45; ++i) sim.cuadro(10);
+        for (int i = 0; i < 9; ++i) sim.cuadro(0, false, false, 0, 450 + 33 * i);
+        for (int i = 0; i < 60 && sim.registrado < 0; ++i) sim.cuadro(0, false, true, 0, 800);
+        for (int i = 0; i < 120 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 2000);
+        comprobar(sim.registrado == 0, "Bola fantasma + barra tapa los pinos",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0, antes 10)");
+    }
+
+    // Strike real con bola: caen al momento, la barra llega 3 s despues.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        sim.bola(10);
+        for (int i = 0; i < 90 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 450 + 33 * i);
+        for (int i = 0; i < 60; ++i) sim.cuadro(0, false, true, 0, 4000);
+        comprobar(sim.registrado == 10, "Strike real con bola, barra 3 s despues",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+
+    // Strike real SIN bola vista: la barra llega 2 s despues de la caida.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        for (int i = 0; i < 60 && sim.registrado < 0; ++i) sim.cuadro(0, false, false, 0, 450 + 33 * i);
+        for (int i = 0; i < 60; ++i) sim.cuadro(0, false, true, 0, 4000);
+        comprobar(sim.registrado == 10, "Strike real sin bola, barra 2 s despues",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 10)");
+    }
+
+    // Caen 4 sin bola (quedan 6) y la barra baja 2 s despues: cuentan 4.
+    {
+        Simulador sim;
+        sim.quieto(10, 150);
+        for (int i = 0; i < 60 && sim.registrado < 0; ++i) sim.cuadro(6);
+        for (int i = 0; i < 60; ++i) sim.cuadro(0, false, true, 0, 800);
+        comprobar(sim.registrado == 4, "Caen 4 sin bola, barra 2 s despues",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 4)");
+    }
+}
+
 void pruebasTurnoYAviso() {
     std::printf("\n== Turno al registrar y aviso ESPERE / TU TURNO ==\n");
     std::string m;
@@ -791,6 +858,7 @@ int main() {
     pruebasDeckSinBola();
     pruebasPinoTapado();
     pruebasBarraSobreexpuesta();
+    pruebasCaidaPegadaBarra();
     pruebasTurnoYAviso();
     pruebasCanaleta();
     pruebasAcomodo();

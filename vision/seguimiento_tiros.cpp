@@ -78,6 +78,8 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         pendienteDesdeMs_ = 0;
         conteoAlArmarValido_ = false;
         levantadosMaquina_ = 0;
+        inicioBajadaMs_ = 0;
+        conteoAntesBajada_ = -1;
         levantadosMs_ = 0;
         if (!hayBarra) {
             enBarrido_ = false;
@@ -116,6 +118,7 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                     ultimaCaidaMs_ = ahoraMs;
                 }
                 ultimoSinBarra_ = ahoraCuenta;
+                cambioPrevioMs_ = ultimoCambioSinBarraMs_;
                 ultimoCambioSinBarraMs_ = ahoraMs;
             }
         }
@@ -125,6 +128,21 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         if (!hayBarra && ultimoSinBarra_ >= 0 &&
             (ahoraMs - ultimoCambioSinBarraMs_) >= MS_FOTO_ESTABLE) {
             ultimoEstable_ = ultimoSinBarra_;
+        }
+
+        // Inicio de una bajada del conteo quieto (sin barra). Si la barra
+        // aparece enseguida, la bajada era la barra tapando los pinos.
+        if (!hayBarra) {
+            if (ultimoEstable_ >= 0 && ahoraCuenta < ultimoEstable_) {
+                if (inicioBajadaMs_ == 0) {
+                    inicioBajadaMs_ = ahoraMs;
+                    conteoAntesBajada_ = ultimoEstable_;
+                    estableAntesBajadaMs_ = cambioPrevioMs_;
+                }
+            } else {
+                inicioBajadaMs_ = 0;
+                conteoAntesBajada_ = -1;
+            }
         }
 
         // La bola sigue en escena: la foto de "lo que queda antes de la
@@ -303,12 +321,27 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
     // ------------------------------------------------------------------
     if (hayBarra && !barraPresente_) {
         barraApareceMs_ = ahoraMs;
+        // Caida pegada a la barra (version-5): la bajada empezo hace muy poco,
+        // es la barra tapando los pinos. Para la foto y la escena se usa el
+        // conteo quieto de ANTES de esa bajada.
+        // Con la bola vista, una caida que empieza justo despues de ella es
+        // el tiro real aunque la barra llegue pronto; solo una caida lejos de
+        // la bola (bola fantasma) se atribuye a la barra.
+        const bool caidaJuntoBola =
+            ultimaBolaValidaMs_ > 0 && inicioBajadaMs_ > 0 &&
+            (inicioBajadaMs_ - ultimaBolaValidaMs_) <= MS_BOLA_CAIDA_REAL;
+        const bool caidaPegada = !puntosRegistrados_ && inicioBajadaMs_ > 0 &&
+                                 conteoAntesBajada_ >= 0 && !caidaJuntoBola &&
+                                 (ahoraMs - inicioBajadaMs_) <= MS_CAIDA_PEGADA_BARRA;
+        const int64_t quietoDesde =
+            caidaPegada ? estableAntesBajadaMs_ : ultimoCambioSinBarraMs_;
+        const int64_t quietoHasta = caidaPegada ? inicioBajadaMs_ : ahoraMs;
         // Escena lista para tirar al llegar la barra: rack quieto, sin un
         // registro, pausa o tiro manual reciente. Solo asi un ciclo de barra
         // sin caida se puede tomar como canaleta.
         barraEnEscenaLista_ =
             !puntosRegistrados_ && (ahoraMs - escenaDesdeMs_) >= MS_ESCENA_LISTA &&
-            (ahoraMs - ultimoCambioSinBarraMs_) >= MS_RACK_ESTABLE;
+            (quietoHasta - quietoDesde) >= MS_RACK_ESTABLE;
         // Foto de lo que queda ANTES de que la barredora toque los pinos:
         // es la referencia para no sumar como puntos lo que tumbe la barra.
         const bool visiblesBarra = (msUltimoPino >= 0) && (msUltimoPino <= MS_CAIDA);
@@ -320,6 +353,12 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         } else {
             pieAntesBarra_ = visiblesBarra ? ahoraCuenta : ultimoSinBarra_;
         }
+        if (caidaPegada) {
+            pieAntesBarra_ = std::max(pieAntesBarra_, conteoAntesBajada_);
+            aviso("Pinos tapados por la barra al bajar: no cuentan como caida", ahoraMs);
+        }
+        inicioBajadaMs_ = 0;
+        conteoAntesBajada_ = -1;
     }
     barraPresente_ = hayBarra;
 
@@ -542,6 +581,8 @@ void SeguimientoTiros::tiroManual(int64_t ahoraMs, int enPieEsperado) {
     inicioCaidaMs_ = 0;
     escenaDesdeMs_ = ahoraMs;
     levantadosMaquina_ = 0;
+    inicioBajadaMs_ = 0;
+    conteoAntesBajada_ = -1;
     levantadosMs_ = 0;
     cierreTexto_ = "Tiro manual: seguimiento reiniciado (no se registra otra vez)";
     cierreNuevo_ = true;
@@ -575,6 +616,8 @@ int SeguimientoTiros::registrarCaidos(int caidos, int enPieDespues, int64_t ahor
     ultimaCaidaMs_ = 0;
     conteoAlArmarValido_ = false;
     levantadosMaquina_ = 0;
+    inicioBajadaMs_ = 0;
+    conteoAntesBajada_ = -1;
     levantadosMs_ = 0;
 
     cierreTexto_ = "Puntos: rack=" + std::to_string(antesBarrido_) +
@@ -663,6 +706,8 @@ void SeguimientoTiros::reiniciar() {
     registroAlReanudar_ = false;
     inicioCaidaMs_ = 0;
     levantadosMaquina_ = 0;
+    inicioBajadaMs_ = 0;
+    conteoAntesBajada_ = -1;
     levantadosMs_ = 0;
     escenaDesdeMs_ = 0;
     barraEnEscenaLista_ = false;
