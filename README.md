@@ -1,6 +1,6 @@
 # BolicheIA — Estado actual del proyecto
 
-> **Última actualización:** 29/11/2026
+> **Última actualización:** 05/12/2026 (rama `Boliche-2`)
 > **Repositorio:** <https://github.com/SanchezCesarSis/BolicheIA> (rama `main`)
 > **Binario verificado:** `cmake-build-debug/Boliche_inteligente.exe` (29/11/2026 19:29)
 > **Estado:** funcional en pruebas con video; validación en pista real pendiente.
@@ -55,6 +55,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
+| `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
 
 ### Ventanas
 
@@ -90,6 +91,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `BOLICHEIA_EXPOSICION` | Exposición (DirectShow: log2 s; `-4` ≈ 1/16 s) |
 | `BOLICHEIA_AUTO_EXPOSICION` | `0` = manual, `1` = automática |
 | `BOLICHEIA_DEBUG=1` | Guarda cuadros del tiro/barrido en `depuracion/` |
+| `BOLICHEIA_PINO_BASE_MIN` | Base mínima de un pino (fracción del alto, por defecto 0.39). Con la cámara del foso actual se recomienda `0.45` para ignorar los pinos de la máquina |
 
 Los ajustes de cámara se imprimen en consola con el valor que el driver aceptó realmente.
 
@@ -177,41 +179,47 @@ Con 1 s, la barra podía aparecer mientras los pinos todavía estaban cayendo y 
 congelaba el conteo antes de registrar la caída (tiro contado como 0). Con 2 s la caída ya
 se registró (`MS_ESTABLE_CAIDA`).
 
-### 4.4 Base del segundo tiro: cache del primero
+Si aun así la pausa empieza con un tiro armado sin registrar y la barra no llega a cerrarlo,
+**al terminar la pausa el tiro se registra** con la foto tomada antes del barrido
+(`registroAlReanudar()`), y no se abre otra pausa. Antes ese tiro se borraba sin aviso.
+Si la bola aparece **durante** la pausa (2+ cuadros), la consola y el HUD avisan que ese tiro
+no se cuenta solo y hay que ingresarlo con el teclado.
 
-Después del primer tiro se guarda `cachePiePrimerTiro = pinosEnPieEsperados()` (lo que dejó
-el tiro: 0 en strike, 1–9 en tiro abierto). El segundo tiro del **mismo jugador y frame** usa
-esa base:
+### 4.4 Segundo tiro: el cache del primero es un tope
+
+Después del primer tiro se guarda en `CachePrimerTiro` (`marcador.h`) lo que dejó el tiro
+(1–9 en tiro abierto), con `registrarConCache()`. Antes de anotarlo se confirma el cambio de
+turno pendiente, así el cache queda con el **jugador que tiró** aunque la barra no se haya
+visto (antes quedaba con el jugador anterior). También se anota en los tiros manuales. En el segundo tiro del **mismo jugador y frame** ese valor es el
+**tope** de pinos en pie, no la base del cálculo: los caídos se miden igual que en cualquier
+tiro (§4.5). El cache se invalida al cambiar de jugador/frame o al terminar el segundo tiro.
+
+### 4.5 Caídos = pinos vistos antes − pinos vistos después (Boliche-2)
+
+Los caídos se calculan **siempre con lo que la IA ve**, antes y después del tiro:
 
 ```
-caidos = pieCache - enPieDetectado
+baseMedida = min(vistosRack_, pinosAntes_)
+caidos     = baseMedida - enPieVisto
 ```
 
-Si `pieCache == 0` (strike), la base es 10 (rack nuevo). El cache se invalida al cambiar de
-jugador/frame o al terminar el segundo tiro.
+- `vistosRack_`: máximo de pinos confirmados vistos desde el último tiro, medido con la
+  ventana `MS_RACK` (los parpadeos de la IA no lo bajan). Se reinicia al terminar la pausa de
+  acomodo y tras registrar un tiro.
+- `pinosAntes_`: **tope** según las reglas (10 en rack nuevo, cache del primer tiro, rack).
+  Evita contar pinos fantasma de más.
+- La misma fórmula se usa en el registro por caída y en el cierre por barra.
 
-### 4.5 Tope `maxEnPie` y base visible: trade-off conocido
+**Por qué se cambió:** antes la base se suponía (10 si se veían ≥5 pinos, o el cache) pero el
+"después" era lo que se veía. Cada pino que la IA no detecta se contaba como derribado:
+IA ve 7/10 y cae 1 → registraba 4; IA ve 9/10, caen 9 y el décimo queda oculto → strike
+(caso F1 de §8.4); cache 4, IA ve 3, cae 1 → registraba 2. `tests/test_reglas.cpp` reproduce
+estos casos.
 
-`maxEnPie = juego.pinosEnPieEsperados()` es el máximo de pinos que el marcador espera en
-pie. Se usa para limitar el rack y para no inventar caídas si la IA ve pinos de más.
-
-Al armar el tiro, la base se fija en este orden:
-
-1. Segundo tiro con cache válido: `pieCache` (0 = strike → 10).
-2. Rack nuevo (`maxEnPie >= 10` y se ven **5 o más** pinos): base **10**, aunque el detector
-   vea menos de 10.
-3. Si se ven pinos pero menos de 5: base = `std::min(pinosAntes_, rack)`.
-4. Sin pinos a la vista: base = `std::min(pinosAntes_, ultimoSinBarra_)`.
-
-Esto evita fabricar una caída inexistente cuando el marcador va adelantado, pero tiene un
-costo:
-
-- Si la IA ve solo 4 de 10 pinos al armar, la base baja a 4 y el tiro cuenta de menos
-  (caso del video 1845).
-- Se probó usar `maxEnPie` tras la pausa (base 10 aunque se vieran 4). Arreglaba 1845, pero
-  rompía el video nuevo: contaba 10 donde había 3 pinos. Se revirtió.
-- **Decisión actual:** priorizar no inventar puntos; si el detector ve mal el rack, el tiro
-  puede quedar corto. La solución real es mejorar la detección, no la base.
+**Costo conocido:** si la IA no ve un pino y ese pino **sí** cae, no se cuenta (IA ve 9/10 y
+caen los 10 → registra 9). Con lo que ve la cámara ese caso es idéntico a "cayeron 9 y el
+décimo sigue en pie oculto". Se prioriza **no inventar puntos**; el operador corrige con el
+teclado. La solución real sigue siendo mejorar la detección.
 
 ### 4.6 Luz azul: medir en color, corregir con gamma
 
@@ -262,6 +270,10 @@ pino y se contarían menos pinos.
 
 ### 4.10 Registro y avance de turno
 
+- **Boliche-2:** `registrarConCache()` registra y **pasa el turno en el mismo momento** (si el
+  frame se completó pasa al siguiente jugador; si no, sigue el mismo). Antes el turno esperaba a
+  la barra y, si no se veía, el tablero marcaba el frame siguiente del mismo jugador hasta el
+  próximo tiro. La barra queda como apoyo interno del seguimiento.
 - `BowlingGame::registrarPuntos()` registra el tiro pero **no avanza** el turno; deja
   `cambioPendiente_ = true`.
 - `confirmarCambioTurno()` avanza al siguiente jugador si el frame se completó, o deja al
@@ -269,6 +281,11 @@ pino y se contarían menos pinos.
 - La barra llama a `confirmarCambioTurno()`.
 - La función libre `registrarPuntos(juego, ...)` **auto-confirma** un cambio pendiente antes
   de registrar, para no perder el tiro nuevo si la barra no se vio.
+- **Conteo imposible** (p. ej. 7 en el primer tiro y la visión dice que cayeron 5): se
+  **descarta**, no se ajusta al máximo (antes fabricaba spares/strikes). La consola y el HUD de
+  la cámara muestran `Conteo imposible: ... Ingresa el tiro con el teclado`. La pausa de 14 s
+  se aplica igual, porque el tiro sí ocurrió. Las teclas `0`–`9`/`T` con un valor imposible
+  también se rechazan con un mensaje.
 
 ### 4.11 Canaleta
 
@@ -282,7 +299,92 @@ Si la bola no se detecta (por ejemplo, un tiro que falla y la máquina barre el 
 canaleta no se registra y el frame puede quedar abierto. La app evita contar un spare falso,
 pero no cierra el frame por un barrido sin bola. Es un caso límite conocido (video 1839).
 
-### 4.12 Confirmación de la barra
+### 4.12 Tiros manuales
+
+Las teclas `0`–`9`/`T` registran el tiro, avanzan el turno, actualizan el cache y llaman a
+`SeguimientoTiros::tiroManual()`: el tiro que la visión tuviera armado o una caída sin
+estabilizar se olvidan, para que la cámara **no registre el mismo tiro otra vez**. El tiro
+manual no abre la pausa de 14 s.
+
+`C` corrige el **último tiro registrado** (de cualquier jugador; nadie tiró después). Tras `C`
+el HUD muestra el valor actual y espera el nuevo (`0`–`9`, `T` = 10). Se validan las reglas del
+frame con el valor nuevo (`BowlingGame::corregirUltimoTiro`) y se ajusta el turno: un strike
+falso 10 → 9 devuelve el turno al mismo jugador para su segundo tiro; 7 → 10 cierra el frame y
+pasa al siguiente. También se actualizan el cache del primer tiro y el tope de la visión.
+
+`R` reinicia la partida y además limpia el validador de pinos, el detector de barra, la
+última bola y los avisos.
+
+### 4.13 Tiro sin bola detectada (Boliche-2)
+
+Si la IA no ve la bola pero el conteo baja de golpe tras un rack estable (**2 o más pinos**) y
+se queda quieto `MS_ESTABLE_SIN_BOLA = 1500 ms` sin barra, se registra en ese momento con la
+regla de §4.5. Un solo pino que deja de verse sin bola puede ser un parpadeo: ese caso sigue
+esperando a la barra.
+
+Si el tiro sin bola se cierra con la barra, la foto de "lo que quedaba" es el **último conteo
+quieto 600 ms** (`ultimoEstable_`), no lo que se ve al detectar la barra: la barra puede tapar
+los pinos unos cuadros antes de ser detectada y la IA puede ver pinos de la máquina.
+Caso real (04/12, jugador b): caen 6, quedan 4, la bola no se detecta; la barra tapa los pinos
+y aparece un pino de la máquina → se registraban **9**. Ahora: **6**.
+
+### 4.13b Ventana bola → caída: tiro nulo y ciclo de la máquina (Boliche-2)
+
+Tras un tiro nulo la máquina igual hace su ciclo (baja el deck, levanta los pinos, pasa la
+barra): para la cámara los pinos "desaparecen" con el tiro en curso y antes se contaba strike.
+Caso real (04/12, jugador d, frame 2): nulo registrado como **X** y el segundo tiro (7) quedó en
+la ficha del jugador siguiente.
+
+Regla: con la bola en juego, una caída solo cuenta si **empieza** dentro de
+`MS_VENTANA_BOLA_CAIDA = 2500 ms` desde la última bola confirmada. Si empieza después, es la
+máquina: el tiro se registra como **0** (`[caida tardia: la maquina, tiro nulo]` en consola).
+Aplica al registro por caída, al cierre por barra y al registro al terminar la pausa.
+Costo: un pino que "baila" y cae solo más de 2.5 s después de la bola, sin que cayera ningún
+otro antes, no cuenta. Ajustar el valor con videos si hace falta.
+
+### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2)
+
+`CalculadorAviso` (`interfaz/aviso_pista.h`) decide un aviso que se dibuja en el **tablero**
+(recuadro grande al centro) y en la ventana de la cámara (banda inferior):
+
+| Estado | Cuándo | Cómo se ve |
+|---|---|---|
+| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | grande, con cuenta regresiva de la pausa |
+| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 3 s, luego banda abajo |
+| TIRO EN CURSO (azul) | la bola armó el tiro | banda abajo |
+
+Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), salvo el inicio
+de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
+`¡`, por eso los textos van sin ellos.
+
+### 4.13d Canaleta (0 pinos) sin bola vista (Boliche-2)
+
+Antes un 0 solo se registraba si la IA veía la bola en 2+ cuadros seguidos; en la canaleta la
+bola pasa rápido o va tapada, la barra bajaba con `Barrido sin tiro` y el tiro se perdía (el
+siguiente tiro se contaba como el primero). Ahora:
+
+- **Ciclo de barra sin bola = 0.** La máquina solo baja la barra si pasó una bola. Si la barra
+  se confirma (3 detecciones en 1.2 s), no cayó ningún pino y la escena estaba lista al llegar
+  la barra (rack quieto 1.5 s y nada registrado, pausa ni tiro manual en los últimos
+  `MS_ESCENA_LISTA` = 3 s), se registra 0 con aviso en el HUD ("si no hubo tiro, corrige
+  con C"). Una barra suelta (1–2 cuadros), la barra al arrancar la app o justo tras la pausa
+  no registran.
+- **Barrido sin tiro no es caída.** Si una barra no cierra ningún tiro, se olvida la última
+  medida: el hueco que deja al irse ya no se registra como tiro sin bola (registraba 3 en vez
+  de 0 en un 2.º tiro).
+- **Cierre rápido en el 2.º tiro.** Con la bola fuera de escena 1.2 s y el conteo quieto, basta
+  una detección de barra aunque los pinos sigan a la vista.
+
+### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
+
+Al terminar la pausa tras un primer tiro abierto (1–9 en pie esperados), la máquina ya bajó
+los pinos que quedaron. `VerificadorAcomodo` espera un conteo quieto 1.5 s (sin bola, barra
+ni tiro en curso; se abandona a los 10 s). Si se ven **más** pinos de los esperados, el primer
+tiro se corrige **hacia abajo**: `10 − vistos` (`BowlingGame::corregirPrimerTiro`), con aviso en
+consola y HUD. Si se ven menos, solo se avisa en consola (lo normal es que la IA no vea algún
+pino). No aplica a un strike: tras un strike la máquina pone un rack nuevo.
+
+### 4.15 Confirmación de la barra
 
 - Normalmente: **3 detecciones** de barra dentro de una ventana de **1.2 s**.
 - Cierre rápido: **1 detección** si el tiro está en curso o ya hay puntos registrados, los
@@ -528,7 +630,8 @@ lo sube a las 33:39). La app contó **10** (strike) porque YOLO **nunca detectó
 - 0 detecciones incluso con gamma, CLAHE, sharpen y recortes 0.8/0.65/0.55.
 - Es límite del modelo/resolución 480p + oclusión por pinos caídos y barra, no de la lógica.
 
-Consecuencia: el total de F1 queda 1 punto arriba. No hay cambio de lógica que recupere un
+Consecuencia: el total de F1 queda 1 punto arriba. **Nota (Boliche-2):** el strike salía porque la base se
+suponía en 10; con la base medida (§4.5) este caso registra 9. No hay cambio de lógica que recupere un
 pino que el modelo no ve; hace falta más resolución, otro modelo o entrenar con esa vista.
 
 ### 8.5 Inestabilidad a 480p
@@ -567,6 +670,22 @@ requisito “solo la bola sola cierra canaleta”.
 4. Para la regresión 1080p, repetir con `WIN_20261113_18_48_00_Pro.mp4` y comprobar
    `10 / 9+1 / 10 / 6+3 → 68`.
 
+### 8.8 Pruebas de reglas (`test_reglas`)
+
+Target CMake aparte (no forma parte de la app), solo necesita OpenCV:
+
+```bat
+cmake --build cmake-build-debug --target test_reglas
+cmake-build-debug\test_reglas.exe
+```
+
+Simula tiros cuadro a cuadro sobre `SeguimientoTiros` (IA ve 10/10, 7/10, 9/10, segundo tiro
+con cache, parpadeos, canaleta, cierre por barra) y partidas completas del marcador (300, 190,
+0, regresión 1848 = 68, conteos imposibles) y casos límite (tiro manual sin doble registro,
+tiro pendiente al terminar la pausa, cache con cambio de turno pendiente, tiro sin bola,
+barra tardía con pino de la máquina, corrección tras el acomodo). Devuelve 0 si todo pasa. **No sustituye** la
+validación con videos (§8.7).
+
 > El harness y los tests viven hoy fuera del repositorio (carpeta temporal de desarrollo).
 > Si se quieren versionar, mover `test_seguimiento.cpp` y `replay_partida.cpp` a `tests/` y
 > agregar un target CMake aparte, sin incluirlos en el ejecutable de la app.
@@ -579,8 +698,9 @@ requisito “solo la bola sola cierra canaleta”.
    - Pendiente: cámara de más resolución, modelo reentrenado con luz azul/480p, o inferencia
      por recortes (los recortes probados no ayudaron).
 2. **Conteo inestable a 480p:** el número de pinos detectados varía entre pasadas.
-3. **Trade-off de la base del tiro:** si la IA ve solo parte del rack al armar, el tiro puede
-   contar de menos (1845). Se priorizó no inventar puntos.
+3. **Pinos que la IA no ve:** desde Boliche-2 no cuentan como caídos (§4.5). Si uno de ellos
+   cae de verdad, el tiro cuenta de menos (p. ej. 9 en vez de strike). Se priorizó no inventar
+   puntos.
 4. **Canaleta sin bola detectada:** el frame puede quedar abierto (1839).
 5. **Barra por movimiento:** depende de que la cámara esté quieta; al reconectar se reinicia.
 6. **10.º frame:** implementado, no validado con video real.
@@ -609,6 +729,13 @@ requisito “solo la bola sola cierra canaleta”.
 
 | Fecha | Cambio |
 |---|---|
+| 05/12/2026 | **Boliche-2.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
+| 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
+| 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
+| 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
+| 04/12/2026 (c) | **Boliche-2.** Tiro sin bola registrado al quedar quieto (≥2 pinos); foto estable antes de la barra en tiros sin bola; filtro de base de pino configurable (`BOLICHEIA_PINO_BASE_MIN`); verificación y corrección del primer tiro tras el acomodo (§4.13, §4.14). |
+| 04/12/2026 (b) | **Boliche-2.** Tiro manual avisa al seguimiento (sin doble registro); cache del 2.º tiro con el jugador correcto y también en tiros manuales; tiro pendiente se registra al terminar la pausa; `R` reinicia validador y detector de barra; aviso de bola durante la pausa (§4.3, §4.4, §4.12). |
+| 04/12/2026 | **Rama Boliche-2.** Caídos = pinos vistos antes − vistos después; el 10 y el cache del primer tiro pasan a ser solo tope (§4.4, §4.5). Conteos imposibles se descartan con aviso en el HUD en vez de ajustarse al máximo (§4.10). Nuevo target `test_reglas` (§8.8). **Pendiente:** revalidar con los videos 1748 y 1848 y el harness. |
 | 02/12/2026 | Pruebas de funcionamiento con `WIN 20261118 19 16 18 Pro.mp4` (854×480): 19/19 tiros, 18 cambios de turno, **total 97 verificado** con reglas estándar; pausas ≥14 s en 19/19; 0 descartes en partida (los 69 `ok=0` son post-partida, correcto). Evidencia en `pruebas/INFORME.md`. Limpieza de git: fuera del índice los `.obj` y `replay_frames/` (`666e12f`). |
 | 29/11/2026 | Fix del spare (10 + un tiro); totales 49→40 y 69→60. Pausa del primer tiro con 2 s desde la última bola. Gamma 0.65 para luz azul. Cache del tiro 1 para la base del tiro 2. Pausa por barra en el primer tiro. Recompilado y validado con 1848 (68). |
 | 27/11/2026 | Corrección de luz azul: el tinte se mide en color antes de B/N; gamma 0.65; mediano 3×3. |

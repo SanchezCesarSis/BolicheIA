@@ -24,6 +24,17 @@ RepartoPantallas repartirPantallas();
 std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor);
 
 // Estado que la aplicacion entrega a la ventana de la camara para el HUD.
+// Aviso grande para los jugadores: cuando esperar y cuando tirar.
+struct AvisoPista {
+    enum Estado { NINGUNO, ESPERE, TU_TURNO, TIRO_EN_CURSO };
+    Estado estado = NINGUNO;
+    std::string texto;
+    bool grande = false;   // recuadro grande al centro (si no, banda abajo)
+};
+
+// Dibuja el aviso sobre img (tablero o camara).
+void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande);
+
 struct EstadoVista {
     int pinosEnPie = 0;
     int validando = 0;
@@ -37,6 +48,8 @@ struct EstadoVista {
     bool cambioPendiente = false;
     bool pausaMaquina = false;
     bool luzAzul = false;
+    std::string alerta;   // aviso al operador (vacio = sin aviso)
+    AvisoPista aviso;     // esperar / tirar (tambien en el tablero)
 };
 
 // Ventanas del juego: tablero fullscreen y camara en ventana normal.
@@ -46,7 +59,8 @@ public:
     void crear(const RepartoPantallas& reparto);
     void ajustarEscala(int filasMarcador);
 
-    void mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro);
+    void mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
+                        const AvisoPista& aviso = AvisoPista());
     void mostrarCamara(const cv::Mat& frame,
                        const std::vector<Deteccion>& detecciones,
                        const std::vector<ValidadorPinos::Pino>& pinos,
