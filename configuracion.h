@@ -20,7 +20,7 @@ inline constexpr int CLASES = 3; // 0 = Bola, 1 = Bolo (pino), 2 = Barra barredo
 // de 0.09-0.20 sobre pinos amontonados, pero no fabrican tiros: para armar el
 // cierre hace falta un rack en pie y el cierre lo sigue dando la barra.
 inline constexpr float UMBRAL_BOLA = 0.08f;
-inline constexpr float UMBRAL_BOLO = 0.45f;
+inline constexpr float UMBRAL_BOLO = 0.40f;   // v4: antes 0.45 (pino tapado por el reflejo del 1)
 inline constexpr float UMBRAL_BARRA = 0.45f;
 
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro

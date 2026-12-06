@@ -246,7 +246,7 @@ canales. El fondo oscuro recupera detalle y los pinos blancos no se lavan (255 s
 | Clase | Normal | “Luz azul” (si la imagen de entrada es azul) |
 |---|---|---|
 | Bola | 0.08 | 0.38 |
-| Pino | 0.45 | 0.32 |
+| Pino | 0.40 (antes 0.45) | 0.32 |
 | Barra | 0.45 | 0.38 |
 
 En el código actual el flag `luzAzul` que llega al detector es siempre `false` (no se
@@ -447,7 +447,7 @@ pino). No aplica a un strike: tras un strike la máquina pone un rack nuevo.
 | `PROCESAR_CADA_N_CUADROS` | 1 | Inferencia en cada cuadro (GPU) |
 | `CLASES` | 3 | bola, pino, barra |
 | `UMBRAL_BOLA` | 0.08 | Bola (normal) |
-| `UMBRAL_BOLO` | 0.45 | Pino (normal) |
+| `UMBRAL_BOLO` | 0.40 | Pino (normal; en version-4 bajó de 0.45 por el reflejo en el pino 1) |
 | `UMBRAL_BARRA` | 0.45 | Barra (normal) |
 | `CAMARA_SIEMPRE_BLANCO_Y_NEGRO` | `true` | Fuerza B/N |
 | `CUADROS_BARRA` | 3 | Detecciones para confirmar barrido |
