@@ -105,10 +105,18 @@ struct CachePrimerTiro {
 bool registrarConCache(BowlingGame& juego, CachePrimerTiro& cache, int pinos, bool manual,
                        std::string& mensaje);
 
+// Tipo del ULTIMO tiro registrado, para el aviso grande del resultado.
+// Cuenta los pinos que habia en pie antes del tiro (en el frame 10 el rack
+// se repone tras strike o spare): STRIKE = tumbo 10 con el rack completo,
+// SPARE = tumbo todos los que quedaban. pinos recibe el valor del tiro.
+enum class TipoResultado { NINGUNO, PINOS, SPARE, STRIKE };
+TipoResultado tipoUltimoTiro(const BowlingGame& juego, int& pinos);
+
 // Dibuja el marcador. pinosEnPie y ultimoTiro son opcionales: si se pasan,
 // se muestran en el pie de pagina junto a los puntos del ultimo tiro.
 // escala agranda/reduce todo el marcador (1.0 = tamano original).
+// resaltarRevision pinta en naranja el frame en curso del jugador actual.
 cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie = -1, int ultimoTiro = -1,
-                        double escala = 1.0);
+                        double escala = 1.0, bool resaltarRevision = false);
 
 #endif //BOLICHE_INTELIGENTE_MARCADOR_H

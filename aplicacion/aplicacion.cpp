@@ -3,6 +3,7 @@
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
 #include "interfaz/interfaz.h"
+#include "interfaz/tablero.h"
 #include "marcador.h"
 #include "vision/detector_barra.h"
 #include "vision/detector_yolo.h"
@@ -10,6 +11,7 @@
 #include "vision/seguimiento_tiros.h"
 #include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
+#include "vision/mapa_pinos.h"
 
 #include <opencv2/opencv.hpp>
 
@@ -495,6 +497,48 @@ void procesarVideo() {
     // Aviso grande para los jugadores (ESPERE / TU TURNO / TIRO EN CURSO).
     CalculadorAviso calculadorAviso;
     AvisoPista avisoPista;
+
+    // Resultado grande del tiro recien registrado (~2 s).
+    AvisoPista resultadoTiro;
+    int64_t resultadoHastaMs = 0;
+    // Tiro dudoso (conteo imposible o bola en la pausa): "REVISANDO TIRO..."
+    // y la casilla en naranja hasta que se capture, corrija o registre otro.
+    bool revisandoTiro = false;
+    // Que pino (1-10) esta en pie, para el diagrama del tablero. Se aprende
+    // solo cuando se ven los 10 pinos quietos.
+    MapaPinos mapaPinos(MAPA_PINOS_ESPEJO);
+    // R y ESC se confirman con una segunda pulsacion dentro de 3 s.
+    ConfirmacionTecla confirmacion;
+    std::string textoConfirmacion;
+
+    auto mostrarResultado = [&]() {
+        int pinos = -1;
+        const TipoResultado tipo = tipoUltimoTiro(juego, pinos);
+        resultadoTiro = avisoResultado(tipo, pinos);
+        resultadoHastaMs = ahoraMs() + MS_RESULTADO;
+        revisandoTiro = false;
+    };
+    // Aviso que se dibuja (tablero y camara) segun las prioridades.
+    auto avisoEnPantalla = [&](int64_t ahora) {
+        if (!textoConfirmacion.empty() && !confirmacion.activa(ahora)) {
+            if (alertaHUD == textoConfirmacion) alertaHUD.clear();
+            textoConfirmacion.clear();
+        }
+        return componerAviso(avisoPista, textoConfirmacion,
+                             ahora < resultadoHastaMs ? &resultadoTiro : nullptr,
+                             revisandoTiro);
+    };
+    // Pide la segunda pulsacion de R / ESC. Devuelve true si ya se confirmo.
+    auto confirmarTecla = [&](int tecla) {
+        if (confirmacion.pulsar(tecla, ahoraMs())) {
+            textoConfirmacion.clear();
+            return true;
+        }
+        textoConfirmacion = confirmacion.texto();
+        alertaHUD = textoConfirmacion;
+        std::cout << textoConfirmacion << std::endl;
+        return false;
+    };
     constexpr int64_t MS_CORRECCION = 10000;
 
     // Vuelca los cuadros acumulados a disco (tambien al salir, para no perder
@@ -531,11 +575,15 @@ void procesarVideo() {
     while (!salir) {
         if (!camaraViva) {
             // Aviso en la ventana de la camara mientras se reintenta
-            ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
+            ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoEnPantalla(ahoraMs()));
             ventanas.mostrarAvisoCamara();
 
             const int t = ventanas.esperarTecla(200);
-            if (t == 27) { salir = true; break; }
+            if (t == 27) {
+                if (confirmarTecla(t)) { salir = true; break; }
+            } else if (t >= 0) {
+                confirmacion.otraTecla();
+            }
 
             const int64_t ahora = ahoraMs();
             if (ahora - ultimoIntento < 2000) continue;
@@ -697,6 +745,7 @@ void procesarVideo() {
                     avisoBolaEnPausa = true;
                     alertaHUD = "Bola durante la pausa de acomodo: si fue un tiro, "
                                 "ingresalo con el teclado";
+                    revisandoTiro = true;
                     std::cout << "AVISO: " << alertaHUD << std::endl;
                 }
             } else {
@@ -726,6 +775,18 @@ void procesarVideo() {
                 }
                 const int64_t ultimaVista = validador.ultimaVistaMs();
                 msUltimoPino = (ultimaVista > 0) ? (ahora - ultimaVista) : -1;
+
+                // Diagrama del tablero: cajas de los pinos validados que la
+                // IA ve ahora mismo.
+                std::vector<cv::Rect> cajasEnPie;
+                for (const ValidadorPinos::Pino& p : validador.pines())
+                    if (p.confirmado && (ahora - p.ultimaVistaIAms) <= MS_CAIDA)
+                        cajasEnPie.push_back(p.box);
+                const bool aprendido = mapaPinos.listo();
+                mapaPinos.actualizar(cajasEnPie, ahora, false);
+                if (!aprendido && mapaPinos.listo())
+                    std::cout << "Diagrama de pinos: posiciones aprendidas (10 pinos a la vista)"
+                              << std::endl;
             }
 
             // Cambios de estado: sirven para ver en consola por que no registra
@@ -776,6 +837,7 @@ void procesarVideo() {
                 if (registrarConCache(juego, cache, pinosCaidos, false, mensaje)) {
                     ultimoTiro = pinosCaidos;
                     alertaHUD.clear();
+                    mostrarResultado();
                     if (seguimiento.registroSinBola()) {
                         alertaHUD = "Canaleta (0) por el ciclo de la barra, sin ver la bola. "
                                     "Si no hubo tiro, corrige con C";
@@ -797,6 +859,7 @@ void procesarVideo() {
                     if (!seguimiento.registroAlReanudar())
                         ignorarPinosHastaMs = ahora + MS_PAUSA_MAQUINA;
                     alertaHUD = mensaje;
+                    revisandoTiro = true;
                     std::cout << "AVISO: " << mensaje << std::endl;
                 }
             }
@@ -942,9 +1005,17 @@ void procesarVideo() {
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul || luzAzulPista;
         estado.alerta = alertaHUD;
-        estado.aviso = avisoPista;
+        const AvisoPista avisoMostrado = avisoEnPantalla(ahoraMs());
+        estado.aviso = avisoMostrado;
 
-        ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoPista);
+        DatosTablero datosTablero;
+        datosTablero.aviso = avisoMostrado;
+        datosTablero.revisando = revisandoTiro;
+        datosTablero.pinosEnPie = pinosEnPie;
+        datosTablero.ultimoTiro = ultimoTiro;
+        datosTablero.mapaListo = mapaPinos.listo();
+        datosTablero.pinos = mapaPinos.estado();
+        ventanas.mostrarTablero(juego, datosTablero);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
                                juego, estado, detector.dispositivo());
         if (contador_cuadros == 1 || contador_cuadros == 30) {
@@ -988,6 +1059,7 @@ void procesarVideo() {
                     // La vision toma el nuevo tope y olvida lo que tuviera armado.
                     seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
                     verificador.cancelar();
+                    revisandoTiro = false;
                 }
                 alertaHUD = mensaje;
                 std::cout << mensaje << std::endl;
@@ -995,7 +1067,14 @@ void procesarVideo() {
             continue;
         }
 
-        if (tecla == 27) { salir = true; break; } // ESC para salir
+        // R y ESC piden confirmacion: la primera pulsacion solo avisa.
+        if (tecla == 27 || tecla == 'r' || tecla == 'R') {
+            if (!confirmarTecla(tecla)) continue;
+        } else if (tecla >= 0) {
+            confirmacion.otraTecla();
+        }
+
+        if (tecla == 27) { salir = true; break; } // ESC (confirmado) para salir
 
         if (tecla == 'c' || tecla == 'C') {
             if (juego.hayUltimoTiro()) {
@@ -1033,6 +1112,8 @@ void procesarVideo() {
             modoCorreccion = false;
             calculadorAviso.reiniciar();
             avisoPista = AvisoPista();
+            resultadoHastaMs = 0;
+            revisandoTiro = false;
             pausaMaquina = false;
             ultimoTiro = -1;
             alertaHUD.clear();
@@ -1048,6 +1129,7 @@ void procesarVideo() {
             if (registrarConCache(juego, cache, 10, true, mensaje)) {
                 ultimoTiro = 10;
                 alertaHUD.clear();
+                mostrarResultado();
                 // La vision no debe registrar este tiro otra vez.
                 seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
                 verificador.cancelar();
@@ -1060,6 +1142,7 @@ void procesarVideo() {
             if (registrarConCache(juego, cache, tecla - '0', true, mensaje)) {
                 ultimoTiro = tecla - '0';
                 alertaHUD.clear();
+                mostrarResultado();
                 // La vision no debe registrar este tiro otra vez.
                 seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
                 verificador.cancelar();

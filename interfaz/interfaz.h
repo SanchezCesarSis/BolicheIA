@@ -24,16 +24,33 @@ RepartoPantallas repartirPantallas();
 std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor);
 
 // Estado que la aplicacion entrega a la ventana de la camara para el HUD.
-// Aviso grande para los jugadores: cuando esperar y cuando tirar.
+// Aviso para los jugadores: cuando esperar y cuando tirar, mas el resultado
+// de cada tiro, la revision de un tiro dudoso y la confirmacion de R / ESC.
 struct AvisoPista {
-    enum Estado { NINGUNO, ESPERE, TU_TURNO, TIRO_EN_CURSO };
+    enum Estado {
+        NINGUNO,
+        ESPERE,          // banda roja con cuenta regresiva
+        TU_TURNO,        // grande 2 s, luego banda verde
+        TIRO_EN_CURSO,   // banda azul
+        REVISANDO,       // banda naranja: tiro dudoso, falta captura manual
+        STRIKE,          // resultado grande (dorado)
+        SPARE,           // resultado grande (verde)
+        RESULTADO,       // resultado grande "N PINOS" (azul)
+        CONFIRMAR        // banda morada: "Presiona R otra vez..."
+    };
     Estado estado = NINGUNO;
     std::string texto;
     bool grande = false;   // recuadro grande al centro (si no, banda abajo)
 };
 
+// Alto de la banda inferior de avisos para una imagen de ese alto. En el
+// tablero esa franja queda reservada: el marcador no se dibuja ahi.
+int altoBandaAviso(int altoImagen);
+
 // Dibuja el aviso sobre img (tablero o camara).
 void dibujarAviso(cv::Mat& img, const AvisoPista& aviso, bool permitirGrande);
+
+struct DatosTablero;
 
 struct EstadoVista {
     int pinosEnPie = 0;
@@ -59,8 +76,16 @@ public:
     void crear(const RepartoPantallas& reparto);
     void ajustarEscala(int filasMarcador);
 
+    // revisando: resalta en naranja el frame en curso del jugador actual
+    // (tiro dudoso que el operador debe capturar).
     void mostrarTablero(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
-                        const AvisoPista& aviso = AvisoPista());
+                        const AvisoPista& aviso = AvisoPista(), bool revisando = false);
+    // Tablero rediseñado (interfaz/tablero.h): encabezado con logo y reloj,
+    // franja de aviso, tabla con la fila en turno destacada y diagrama de pinos.
+    void mostrarTablero(const BowlingGame& juego, const DatosTablero& datos);
+    // Diseño anterior (marcador.cpp), por si hay que comparar.
+    void mostrarTableroAnterior(const BowlingGame& juego, int pinosEnPie, int ultimoTiro,
+                                const AvisoPista& aviso = AvisoPista(), bool revisando = false);
     void mostrarCamara(const cv::Mat& frame,
                        const std::vector<Deteccion>& detecciones,
                        const std::vector<ValidadorPinos::Pino>& pinos,
@@ -78,6 +103,7 @@ private:
     std::string ventanaCamara_;
     cv::Mat lienzoCam_;
     cv::Mat lienzoTab_;
+    cv::Mat logo_;
     cv::Mat vistaCam_;
     int anchoTab_ = 0;
     int altoTab_ = 0;
