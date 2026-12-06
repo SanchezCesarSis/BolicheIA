@@ -30,7 +30,8 @@ inline constexpr float UMBRAL_BARRA = 0.45f;
 // la imagen sigue con el umbral normal, asi no aparecen pinos fantasma.
 inline constexpr float UMBRAL_BOLO_TAPADO = 0.25f;
 
-// Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
+// true = la camara y todo el procesamiento operan en blanco y negro.
+// version-5: false, la camara va a color (pedido de Aiden, 06/12/2026).
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = false;
 
 // Seguimiento del tiro (para saber cuando termina y cuantos pinos cayeron)
