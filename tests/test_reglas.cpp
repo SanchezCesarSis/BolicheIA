@@ -226,6 +226,30 @@ void pruebasSinBola() {
         comprobar(sim.registrado == 1, "Sin bola, barra tardia + pino de la maquina",
                   "registra " + std::to_string(sim.registrado) + " (esperado 1, antes 9)");
     }
+
+    // Bola negra: la IA nunca ve la bola y la maquina se lleva los 10 pinos.
+    // Antes: strike falso (10). Ahora: no se registra nada (el frame queda
+    // abierto y la barra lo cierra en 0, ver el caso siguiente).
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        for (int i = 0; i < 150; ++i) sim.cuadro(0);   // sin bola, la maquina se los lleva
+        comprobar(sim.registrado < 0, "Sin bola: la maquina levanta los 10",
+                  "registro=" + std::to_string(sim.registrado) +
+                  " (esperado ninguno, antes 10)");
+    }
+
+    // El mismo caso, pero completo: la maquina vuelve a montar 10 y baja la
+    // barra. La rama de canaleta cierra el tiro en 0 (no en 10).
+    {
+        Simulador sim;
+        sim.quieto(10, 60);
+        for (int i = 0; i < 60; ++i) sim.cuadro(0);    // la maquina se lleva los 10
+        sim.quieto(10, 90);                           // vuelve a montar el rack
+        for (int i = 0; i < 15 && sim.registrado < 0; ++i) sim.cuadro(10, false, true);
+        comprobar(sim.registrado == 0, "Sin bola: maquina remonta 10 y barra cierra en 0",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 0, antes 10)");
+    }
 }
 
 void pruebasTiroNulo() {

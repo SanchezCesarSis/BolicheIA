@@ -258,8 +258,14 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // sigue esperando la barra.
         const bool caidaSinBolaReciente =
             (ultimaCaidaMs_ > 0) && (ahoraMs - ultimaCaidaMs_ <= MS_TIRO_POR_CAIDA);
+        // Si el rack COMPLETO (10) desaparece de golpe sin que se haya
+        // visto la bola, casi siempre es la maquina levantando los pinos
+        // tras una canaleta: no se registran 10 (strike falso). Se deja el
+        // frame abierto y la barra lo cerrara como 0. Una caida parcial
+        // (10 -> 4) o un rack parcial que llega a 0 si se registra.
+        const bool rackCompletoSeFue = (baseMedida >= 10 && ahoraCuenta == 0);
         if (!puntosRegistrados_ && !tiroEnCurso_ && !hayBarra && !barraReciente &&
-            caidaSinBolaReciente && pinosAntes_ > 0 &&
+            caidaSinBolaReciente && pinosAntes_ > 0 && !rackCompletoSeFue &&
             (baseMedida - ahoraCuenta) >= MIN_CAIDA_SIN_BOLA &&
             (ahoraMs - ultimoCambioSinBarraMs_) >= MS_ESTABLE_SIN_BOLA) {
             const int caidos = baseMedida - ahoraCuenta;
