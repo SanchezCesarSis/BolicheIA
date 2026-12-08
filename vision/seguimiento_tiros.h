@@ -62,6 +62,13 @@ public:
     // los ultimos MS_ESCENA_LISTA), el tiro se registra como 0.
     static constexpr int64_t MS_ESCENA_LISTA = 3000;
 
+    // Rack completo levantado sin bola (la barra manda): si los 10 pinos
+    // desaparecen sin que se vea la bola, es la maquina tras una canaleta con
+    // bola oscura. Se congela la cuenta y el tiro vale 0 al llegar la barra,
+    // con los pinos arriba o ya montados. Si la barra no se detecta en este
+    // tiempo, se cierra igual en 0 para que el frame no se corra.
+    static constexpr int64_t MS_RACK_LEVANTADO_SIN_BARRA = 7000;
+
     // Actualiza el estado con el cuadro actual.
     // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
     // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
@@ -157,6 +164,8 @@ private:
     int countAlRegistrar_ = 0;        // pinos que quedaron tras ese tiro
     int64_t ignorarRackHastaMs_ = 0;  // no recontar pinos viejos como rack
     bool pausaPinos_ = false;         // pausa de acomodo en curso
+    bool rackLevantado_ = false;      // los 10 se fueron sin bola: el tiro vale 0
+    int64_t rackLevantadoMs_ = 0;     // cuando se detecto
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa

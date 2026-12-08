@@ -36,6 +36,7 @@ add_executable(Boliche_inteligente
         interfaz/tablero.cpp
         interfaz/tablero.h
         interfaz/texto.h
+        vision/mapa_pinos.h
         vision/detector_barra.cpp
         vision/detector_barra.h
         vision/detector_yolo.cpp
@@ -65,6 +66,7 @@ target_link_libraries(Boliche_inteligente ${OpenCV_LIBS} "${ORT_ROOT}/lib/onnxru
 add_executable(test_reglas
         tests/test_reglas.cpp
         marcador.cpp
+        interfaz/tablero.cpp
         vision/seguimiento_tiros.cpp)
 target_include_directories(test_reglas PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_reglas ${OpenCV_LIBS})

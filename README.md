@@ -1,6 +1,6 @@
 # BolicheIA — Estado actual del proyecto
 
-> **Última actualización:** 05/12/2026 (rama `Boliche-2`)
+> **Última actualización:** 05/12/2026 (rama `version-de-pruebas-3`)
 > **Repositorio:** <https://github.com/SanchezCesarSis/BolicheIA> (rama `main`)
 > **Binario verificado:** `cmake-build-debug/Boliche_inteligente.exe` (29/11/2026 19:29)
 > **Estado:** funcional en pruebas con video; validación en pista real pendiente.
@@ -40,7 +40,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 1. Se abre el tablero fullscreen (prioridad visual).
 2. Se abre la ventana **Configuración - Boliche IA**:
    - cantidad de jugadores (4–8),
-   - nombre de cada jugador (con confirmación).
+   - nombre de cada jugador (solo letras A-Z, máximo 10; con confirmación).
    - `ESC` cancela y arranca con 4 jugadores por defecto.
 3. Se carga el modelo ONNX y se conecta la cámara.
 4. Si la cámara no está disponible, la app **no se cierra**: muestra un aviso y reintenta
@@ -50,8 +50,8 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 
 | Tecla | Acción |
 |---|---|
-| `ESC` | Salir |
-| `R` | Reiniciar la partida con los mismos jugadores |
+| `ESC` `ESC` | Salir (doble pulsación en 3 s; la primera solo avisa) |
+| `R` `R` | Reiniciar la partida con los mismos jugadores (doble pulsación en 3 s) |
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
@@ -246,7 +246,7 @@ canales. El fondo oscuro recupera detalle y los pinos blancos no se lavan (255 s
 | Clase | Normal | “Luz azul” (si la imagen de entrada es azul) |
 |---|---|---|
 | Bola | 0.08 | 0.38 |
-| Pino | 0.45 | 0.32 |
+| Pino | 0.40 (antes 0.45) | 0.32 |
 | Barra | 0.45 | 0.38 |
 
 En el código actual el flag `luzAzul` que llega al detector es siempre `false` (no se
@@ -342,21 +342,63 @@ Aplica al registro por caída, al cierre por barra y al registro al terminar la 
 Costo: un pino que "baila" y cae solo más de 2.5 s después de la bola, sin que cayera ningún
 otro antes, no cuenta. Ajustar el valor con videos si hace falta.
 
-### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2)
+### 4.13c Aviso para los jugadores: ESPERE / TU TURNO (Boliche-2, ajustado en version-de-pruebas-3)
 
 `CalculadorAviso` (`interfaz/aviso_pista.h`) decide un aviso que se dibuja en el **tablero**
-(recuadro grande al centro) y en la ventana de la cámara (banda inferior):
+y en la ventana de la cámara (allí siempre como banda inferior). En el tablero la franja de
+la banda queda **reservada**: el marcador se escala y centra en el espacio de arriba, así
+ninguna banda lo tapa (`altoBandaAviso`).
 
 | Estado | Cuándo | Cómo se ve |
 |---|---|---|
-| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | grande, con cuenta regresiva de la pausa |
-| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 3 s, luego banda abajo |
+| ESPERE (rojo) | pausa de acomodo, barra a la vista o pinos aún no quietos | banda abajo con cuenta regresiva de la pausa |
+| TU TURNO: NOMBRE (verde) | sin pausa ni barra y pinos quietos 1 s (o 4 s tras la pausa aunque no se vean) | grande 2 s, luego banda abajo |
 | TIRO EN CURSO (azul) | la bola armó el tiro | banda abajo |
+
+Encima de eso, `componerAviso` aplica estas prioridades:
+
+1. **Confirmación de `R` / `ESC`** (banda morada): "Presiona R otra vez para reiniciar la
+   partida" / "Presiona ESC otra vez para salir". Hay que repetir la tecla en 3 s
+   (`ConfirmacionTecla`); otra tecla o el tiempo cancelan. `ESC` dentro de la corrección
+   (`C`) sigue cancelando la corrección sin pedir confirmación.
+2. **Resultado del tiro** (grande, 2 s, `MS_RESULTADO`) al registrar por visión o teclado:
+   "STRIKE!" (dorado), "SPARE!" (verde) o "N PINOS" (azul). `tipoUltimoTiro` cuenta los
+   pinos en pie antes del tiro (en el frame 10 el rack se repone): 0 y luego 10 es spare.
+3. **REVISANDO TIRO...** (banda naranja) en lugar de ESPERE cuando hay un tiro dudoso
+   (conteo imposible descartado o bola durante la pausa); el frame en curso del jugador
+   actual se resalta en naranja en el tablero. Si ya toca tirar, se ve TU TURNO / TIRO EN
+   CURSO y la casilla sigue resaltada. Se quita al capturar el tiro con el teclado, al
+   corregir con `C`, al registrarse el siguiente tiro o con `R`.
+4. ESPERE / TU TURNO / TIRO EN CURSO.
 
 Cada cambio se sostiene 1 s antes de mostrarse (la barra se detecta a ratos), salvo el inicio
 de la pausa y el tiro en curso, que son inmediatos. Las fuentes de OpenCV no tienen acentos ni
 `¡`, por eso los textos van sin ellos.
 
+### 4.13e Tablero rediseñado (version-de-pruebas-3)
+
+`interfaz/tablero.cpp` dibuja el tablero fullscreen (el diseño anterior queda en
+`VentanasJuego::mostrarTableroAnterior`):
+
+- **Encabezado:** `logo.png` (se copia junto al ejecutable) a la izquierda y, a la derecha, la
+  hora y la fecha reales de la PC ("14:27" / "Sabado 5 dic"; sin acentos por Hershey).
+- **Franja de aviso** bajo el encabezado, con "Frame F - Tiro T" a la derecha: ESPERE (rojo),
+  TU TURNO (verde), TIRO EN CURSO (azul), REVISANDO (naranja), confirmación R/ESC (morado) y el
+  resultado. TU TURNO (2 s) y STRIKE / SPARE / N PINOS (2 s) además salen grandes al centro.
+- **Tabla:** la fila en turno es 1.4 veces más alta, más brillante, con barra lima, nombre
+  grande y "EN TURNO"; las demás van apagadas. Strikes en caja lima. Junto a cada total, el
+  **puesto** (1°, 2°...; empates comparten puesto; el 1° relleno).
+- **Pie:** triángulo de pinos visto desde el jugador (7-8-9-10 atrás, el 1 al frente; en pie =
+  blanco con borde lima, caído = solo contorno), "cayeron N" (último tiro) y "N pinos en pie".
+- **Diagrama de pinos (`vision/mapa_pinos.h`):** la IA no numera los pinos. `MapaPinos` aprende
+  solo la posición de cada uno cuando ve los 10 quietos 1.5 s (base de la caja) y después asigna
+  cada pino en pie al lugar más cercano. La cámara ve el rack de frente, como el jugador:
+  `MAPA_PINOS_ATRAS_ARRIBA = true` (fila 7-8-9-10 arriba en la imagen) y
+  `MAPA_PINOS_ESPEJO = false` (pino 7 a la izquierda), en configuracion.h. Si el diagrama sale
+  volteado de arriba a abajo se cambia el primero; de izquierda a derecha, el segundo. Hasta aprender, los
+  círculos salen en gris. No se actualiza durante la pausa de acomodo.
+- **Nombres:** en la configuración solo se aceptan letras A-Z (sin espacios, números, ñ ni
+  acentos), máximo 10.
 ### 4.13d Canaleta (0 pinos) sin bola vista (Boliche-2)
 
 Antes un 0 solo se registraba si la IA veía la bola en 2+ cuadros seguidos; en la canaleta la
@@ -374,6 +416,23 @@ siguiente tiro se contaba como el primero). Ahora:
   de 0 en un 2.º tiro).
 - **Cierre rápido en el 2.º tiro.** Con la bola fuera de escena 1.2 s y el conteo quieto, basta
   una detección de barra aunque los pinos sigan a la vista.
+
+### 4.13f Los 10 desaparecen sin bola: la barra manda (interfaz-pro)
+
+Con bola oscura la IA no ve la bola. Tras una canaleta la máquina levanta el rack completo y el
+conteo pasa de 10 a 0: antes eso se registraba como strike. César (0b648eb) dejó de registrarlo
+en el momento, pero la barra seguía contando 10 si llegaba con los pinos todavía arriba, y si
+llegaba justo al remontar (o no se detectaba) el tiro no se apuntaba y el siguiente se corría al
+1.er tiro. Ahora:
+
+- **Se congela en 0.** Si los 10 desaparecen sin bola y el 0 se mantiene 0.6 s, el tiro queda
+  marcado como 0. Lo que pase después (pinos arriba, rack que vuelve) es de la máquina.
+- **La barra lo cierra.** Con una sola detección de barra se registra 0 y se confirma el cambio
+  de tiro, llegue con los pinos arriba o ya montados.
+- **Respaldo sin barra.** Si la barra no se detecta en `MS_RACK_LEVANTADO_SIN_BARRA` = 7 s, se
+  registra 0 igual para que el frame no se corra.
+- Si se ve la bola, decide el tiro normal (un strike con bola vista sigue valiendo 10). Un
+  strike real con bola invisible queda en 0: se corrige con `C`.
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
@@ -405,7 +464,7 @@ pino). No aplica a un strike: tras un strike la máquina pone un rack nuevo.
 | `PROCESAR_CADA_N_CUADROS` | 1 | Inferencia en cada cuadro (GPU) |
 | `CLASES` | 3 | bola, pino, barra |
 | `UMBRAL_BOLA` | 0.08 | Bola (normal) |
-| `UMBRAL_BOLO` | 0.45 | Pino (normal) |
+| `UMBRAL_BOLO` | 0.40 | Pino (normal; en version-4 bajó de 0.45 por el reflejo en el pino 1) |
 | `UMBRAL_BARRA` | 0.45 | Barra (normal) |
 | `CAMARA_SIEMPRE_BLANCO_Y_NEGRO` | `true` | Fuerza B/N |
 | `CUADROS_BARRA` | 3 | Detecciones para confirmar barrido |
@@ -729,7 +788,10 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
-| 05/12/2026 | **Boliche-2.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
+| 08/12/2026 | **interfaz-pro.** Los 10 sin bola: la barra manda y el tiro vale 0 con los pinos arriba o montados, respaldo a los 7 s sin barra (§4.13f). Pantalla completa: STRIKE/SPARE, REVISANDO TIRO, doble R/ESC y diagrama de pinos con la orientación del jugador. |
+| 05/12/2026 (c) | **Boliche-2, traído a version-de-pruebas-3.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
+| 05/12/2026 (b) | **version-de-pruebas-3.** Tablero rediseñado: logo y reloj, franja de aviso con frame/tiro, fila en turno destacada, puesto por total, diagrama de pinos que aprende las posiciones; nombres solo letras, máx. 10 (§4.13e). |
+| 05/12/2026 | **version-de-pruebas-3** (copia de Boliche-2). ESPERE pasa a banda y el marcador reserva su franja; TU TURNO grande 2 s; resultado grande STRIKE / SPARE / N PINOS 2 s; REVISANDO TIRO con casilla naranja; `R` y `ESC` con doble pulsación (§2, §4.13c). |
 | 04/12/2026 (f) | **Boliche-2.** El turno pasa al registrar los puntos (ya no espera a la barra); aviso grande ESPERE / TU TURNO / TIRO EN CURSO en tablero y cámara (§4.10, §4.13c). |
 | 04/12/2026 (e) | **Boliche-2.** Ventana bola → caída de 2.5 s: una caída que empieza después es la máquina y el tiro cuenta 0 (corrige el strike falso tras un nulo, §4.13b). |
 | 04/12/2026 (d) | **Boliche-2.** Tecla `C` para corregir el último tiro, con validación de reglas y ajuste de turno (§4.12). |
