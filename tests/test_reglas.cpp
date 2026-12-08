@@ -300,6 +300,45 @@ void pruebasSinBola() {
                   "registro=" + std::to_string(sim.registrado) + " (esperado ninguno)");
     }
 
+    // Tiro de 8 sin bola vista y la maquina levanta los 2 que quedan antes
+    // de 1.5 s: el congelamiento guarda el 8 (antes daba 0).
+    {
+        Simulador sim;
+        sim.quieto(10, 90);
+        sim.quieto(2, 20);                             // 2 en pie 0.66 s
+        for (int i = 0; i < 60; ++i) sim.cuadro(0);    // la maquina los levanta
+        for (int i = 0; i < 15 && sim.registrado < 0; ++i) sim.cuadro(0, false, true);
+        comprobar(sim.registrado == 8, "Sin bola: 8 y la maquina levanta rapido",
+                  "registra " + std::to_string(sim.registrado) + " (esperado 8, antes 0)");
+    }
+
+    // Frame fantasma: se registra 8, la pausa termina sin ver la barra y la
+    // barra aparece despues. Solo confirma el cambio, no agrega un 0.
+    {
+        Simulador sim;
+        sim.quieto(10, 90);
+        sim.bola(10);
+        for (int i = 0; i < 90 && sim.registrado < 0; ++i) sim.cuadro(2);
+        const int primero = sim.registrado;
+        sim.registrado = -1;
+        sim.maxEnPie = 2;
+        sim.pausa = true;
+        sim.quieto(2, 420);
+        sim.pausa = false;
+        sim.quieto(2, 120);
+        bool confirmo = false;
+        for (int i = 0; i < 10; ++i) {
+            sim.cuadro(2, false, true);
+            confirmo = confirmo || sim.s.tomarCambioTurno();
+        }
+        sim.quieto(2, 100);
+        comprobar(primero == 8 && sim.registrado < 0 && confirmo,
+                  "Barra tardia tras la pausa: no hay 0 fantasma",
+                  "primero=" + std::to_string(primero) + " despues=" +
+                      std::to_string(sim.registrado) + (confirmo ? " confirma" : " sin confirmar") +
+                      " (esperado 8, ninguno, confirma)");
+    }
+
     // Con bola vista, un strike real sigue valiendo 10.
     {
         Simulador sim;

@@ -166,6 +166,9 @@ private:
     bool pausaPinos_ = false;         // pausa de acomodo en curso
     bool rackLevantado_ = false;      // los 10 se fueron sin bola: el tiro vale 0
     int64_t rackLevantadoMs_ = 0;     // cuando se detecto
+    int caidosCongelados_ = 0;        // lo que tumbo el jugador antes del levante
+    int estableAntesDeCero_ = -1;     // ultimo conteo quieto (>0) antes de llegar a 0
+    bool cambioSinBarra_ = false;     // la pausa termino sin ver la barra del tiro
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa

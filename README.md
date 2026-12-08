@@ -433,6 +433,12 @@ llegaba justo al remontar (o no se detectaba) el tiro no se apuntaba y el siguie
   registra 0 igual para que el frame no se corra.
 - Si se ve la bola, decide el tiro normal (un strike con bola vista sigue valiendo 10). Un
   strike real con bola invisible queda en 0: se corrige con `C`.
+- **Lo que cayó antes del levante se respeta.** Si antes de llegar a 0 el conteo se quedó quieto
+  0.6 s en 1–9 (p. ej. tiro de 8 sin bola y la máquina levanta los 2 antes de 1.5 s), se
+  congela ese tiro (8), no 0.
+- **Sin frame fantasma.** Si la pausa de acomodo termina sin ver la barra del tiro y la barra
+  aparece después sin bola ni caída, solo confirma el cambio de tiro: ya no registra un 0 que
+  cerraba el frame (8 + 0).
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 
