@@ -70,7 +70,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
    driver NVIDIA actualizado (sin GPU usa la CPU). El programa trabaja desde la carpeta del .exe:
    busca ahí `bolos.onnx`, `logo.png` y `cuda\`.
 
-## Ventanas
+### Ventanas
 
 - **Tablero:** fullscreen en el monitor secundario (o en el principal si no hay otro).
   Muestra los 10 frames de cada jugador, el total y un pie con el turno actual, los pinos en
