@@ -423,7 +423,31 @@ static std::vector<std::string> dividirSimbolos(const std::string& texto) {
     return out;
 }
 
-cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro, double escala) {
+TipoResultado tipoUltimoTiro(const BowlingGame& juego, int& pinos) {
+    pinos = -1;
+    if (!juego.hayUltimoTiro()) return TipoResultado::NINGUNO;
+    const int jug = juego.ultimoJugador(), fr = juego.ultimoFrame(), idx = juego.ultimoIndice();
+    if (jug < 0 || jug >= (int)juego.jugadores().size()) return TipoResultado::NINGUNO;
+    const Jugador& j = juego.jugadores()[jug];
+    if (fr < 0 || fr >= (int)j.frames.size() || idx < 0 || idx >= (int)j.frames[fr].size())
+        return TipoResultado::NINGUNO;
+    const std::vector<int>& t = j.frames[fr];
+    // Pinos en pie antes del tiro idx (el rack se repone al quedar en 0).
+    int enPie = 10;
+    bool rackNuevo = true;   // rack recien puesto (inicio o tras strike/spare en el 10)
+    for (int k = 0; k < idx; ++k) {
+        enPie -= t[k];
+        rackNuevo = enPie <= 0;
+        if (rackNuevo) enPie = 10;
+    }
+    pinos = t[idx];
+    if (pinos == 10 && rackNuevo) return TipoResultado::STRIKE;
+    if (pinos > 0 && pinos == enPie) return TipoResultado::SPARE;
+    return TipoResultado::PINOS;
+}
+
+cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro, double escala,
+                        bool resaltarRevision) {
     if (escala <= 0.0) escala = 1.0;
     auto px = [escala](double v) { return (int)std::lround(v * escala); };
     auto fuente = [escala](double v) { return v * escala; };
@@ -528,8 +552,15 @@ cv::Mat dibujarMarcador(const BowlingGame& juego, int pinosEnPie, int ultimoTiro
             }
 
             cv::line(img, cv::Point(x, y), cv::Point(x, y + alto_fila), LINEA, grosor(1));
-            // Resaltamos el frame en curso del jugador actual
-            if (esActual && fi == j.frameActual()) {
+            // Resaltamos el frame en curso del jugador actual. En revision
+            // (tiro dudoso) va en naranja y mas grueso.
+            if (resaltarRevision && esActual && fi == j.frameActual()) {
+                const cv::Rect r(x + px(2), y + px(2), ancho_frame - px(4), alto_fila - px(4));
+                cv::Mat zona = img(r & cv::Rect(0, 0, img.cols, img.rows));
+                cv::Mat naranja(zona.size(), zona.type(), cv::Scalar(0, 140, 255));
+                cv::addWeighted(naranja, 0.35, zona, 0.65, 0.0, zona);
+                cv::rectangle(img, r, cv::Scalar(0, 140, 255), grosor(3));
+            } else if (esActual && fi == j.frameActual()) {
                 cv::rectangle(img, cv::Rect(x + px(2), y + px(2), ancho_frame - px(4), alto_fila - px(4)),
                               ACENTO, grosor(1));
             }

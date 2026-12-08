@@ -1,0 +1,41 @@
+#pragma once
+
+#include "interfaz/interfaz.h"
+#include "marcador.h"
+
+#include <array>
+#include <ctime>
+#include <opencv2/opencv.hpp>
+#include <string>
+#include <vector>
+
+// ------------------------------------------------------------------
+// Tablero fullscreen (rediseno 05/12/2026):
+//   encabezado  logo.png a la izquierda; hora y fecha reales a la derecha
+//   franja      aviso (TU TURNO / ESPERE / ...) con "Frame F - Tiro T"
+//   tabla       fila en turno mas alta y brillante; posicion 1o 2o... junto
+//               al total
+//   pie         diagrama de pinos (en pie / caidos), "cayeron N" y
+//               "N pinos en pie"
+// ------------------------------------------------------------------
+struct DatosTablero {
+    AvisoPista aviso;           // aviso ya compuesto (prioridades)
+    bool revisando = false;     // casilla naranja: tiro dudoso
+    int pinosEnPie = -1;        // conteo validado (-1 = sin dato)
+    int ultimoTiro = -1;        // pinos del ultimo tiro registrado
+    std::array<int, 10> pinos;  // pino i+1: 1 en pie, 0 caido, -1 sin dato
+    bool mapaListo = false;     // se sabe que pino es cual
+    std::time_t ahora = 0;      // hora para el reloj (0 = hora actual)
+    DatosTablero() { pinos.fill(-1); }
+};
+
+// Posicion de cada jugador por total (1 = primero). Empates comparten puesto.
+std::vector<int> posicionesPorTotal(const BowlingGame& juego);
+
+// "14:27" y "Sabado 5 dic" (sin acentos: Hershey no los tiene).
+std::string textoHora(const std::tm& t);
+std::string textoFecha(const std::tm& t);
+
+// Dibuja el tablero completo sobre lienzo (de cualquier tamano).
+void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTablero& datos,
+                    const cv::Mat& logo);

@@ -328,7 +328,7 @@ void pruebasTurnoYAviso() {
         int64_t t = 0;
         AvisoPista a;
         a = c.actualizar(t, false, "Sait", true, 9000, false, false, -1);
-        const bool espere = a.estado == AvisoPista::ESPERE && a.grande &&
+        const bool espere = a.estado == AvisoPista::ESPERE && !a.grande &&   // banda
                             a.texto.find("(9 s)") != std::string::npos;
         t += 9000;
         a = c.actualizar(t, false, "Sait", false, 0, false, false, 10);
