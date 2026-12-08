@@ -58,7 +58,19 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `Z` | **Repetir tiro:** borra el último tiro registrado (p. ej. un 0 fantasma) y el turno vuelve a ese jugador y tiro. Se puede pulsar varias veces para borrar más tiros hacia atrás |
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
 
-### Ventanas
+### Desplegar en otra PC (empaquetar.bat)
+
+1. Compila en **Release** (CLion: perfil Release).
+2. Doble clic a `empaquetar.bat` en la raíz del repo. Busca el build en `cmake-build-release`
+   (o pásale la carpeta: `empaquetar.bat cmake-build-release`). `/sincuda` omite las DLL de CUDA.
+3. Resultado: `dist\BolicheIA\` y `dist\BolicheIA.zip` (no se sube a git). Trae el .exe, las DLL
+   de OpenCV / ONNX Runtime / Visual C++, `bolos.onnx`, `logo.png`, las DLL de CUDA en `cuda\`
+   (~1.6 GB), `Iniciar BolicheIA.bat` y `LEEME.txt`.
+4. En la otra PC: descomprimir y abrir `Iniciar BolicheIA.bat`. Necesita Windows 10/11 x64 y
+   driver NVIDIA actualizado (sin GPU usa la CPU). El programa trabaja desde la carpeta del .exe:
+   busca ahí `bolos.onnx`, `logo.png` y `cuda\`.
+
+## Ventanas
 
 - **Tablero:** fullscreen en el monitor secundario (o en el principal si no hay otro).
   Muestra los 10 frames de cada jugador, el total y un pie con el turno actual, los pinos en

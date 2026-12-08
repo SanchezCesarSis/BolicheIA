@@ -413,7 +413,13 @@ void procesarVideo() {
     // Motor de inferencia: ONNX Runtime con CUDA Execution Provider
     // (la inferencia corre en la RTX 3050, no en la grafica integrada)
     // ------------------------------------------------------------------
-    DetectorYolo detector(BOLICHE_MODEL_PATH, true);
+    // Version desplegada: bolos.onnx junto al .exe (carpeta de trabajo). Si no
+    // esta, la ruta del proyecto con la que se compilo.
+    const std::string rutaModelo =
+        std::ifstream("bolos.onnx").good() ? std::string("bolos.onnx")
+                                           : std::string(BOLICHE_MODEL_PATH);
+    std::cout << "Modelo: " << rutaModelo << std::endl;
+    DetectorYolo detector(rutaModelo, true);
     const int ANCHO = detector.anchoEntrada();
     const int ALTO = detector.altoEntrada();
 

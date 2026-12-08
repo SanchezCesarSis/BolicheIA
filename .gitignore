@@ -16,3 +16,6 @@ replay_frames/
 # IDE
 .idea/
 .vscode/
+
+# Paquete para desplegar (empaquetar.bat)
+dist/

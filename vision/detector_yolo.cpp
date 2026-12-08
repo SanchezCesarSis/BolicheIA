@@ -28,7 +28,16 @@ DetectorYolo::DetectorYolo(const std::string& rutaModelo, bool usarCuda)
 #ifdef _WIN32
     // Anade la carpeta de CUDA al buscador de DLL del proceso, asi no hace falta
     // copiar ~1.6 GB de DLLs (cuBLAS/cuDNN) junto al ejecutable.
-    SetDllDirectoryW(aWide(BOLICHE_CUDA_BIN_PATH).c_str());
+    // Version desplegada: si junto al .exe hay una carpeta "cuda" con esas
+    // DLL, se usa esa; si no, la ruta con la que se compilo.
+    const DWORD attr = GetFileAttributesW(L"cuda");
+    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        wchar_t completa[MAX_PATH];
+        if (GetFullPathNameW(L"cuda", MAX_PATH, completa, nullptr) > 0)
+            SetDllDirectoryW(completa);
+    } else {
+        SetDllDirectoryW(aWide(BOLICHE_CUDA_BIN_PATH).c_str());
+    }
 #endif
 
     Ort::SessionOptions sessionOptions;
