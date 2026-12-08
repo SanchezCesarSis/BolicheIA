@@ -69,6 +69,15 @@ public:
     // tiempo, se cierra igual en 0 para que el frame no se corra.
     static constexpr int64_t MS_RACK_LEVANTADO_SIN_BARRA = 7000;
 
+    // 2.o tiro sin bola vista: la barra sola ya no apunta 0 (un parpadeo de
+    // la barra cerraba el frame: frame fantasma). El 0 se apunta cuando,
+    // despues de esa barra, la maquina pone un rack NUEVO (se ven al menos
+    // MIN_RACK_NUEVO pinos y 3 mas de los que esperaba el 2.o tiro) quieto
+    // MS_RACK_NUEVO, dentro de MS_CANALETA_PENDIENTE.
+    static constexpr int MIN_RACK_NUEVO = 7;
+    static constexpr int64_t MS_RACK_NUEVO = 1500;
+    static constexpr int64_t MS_CANALETA_PENDIENTE = 25000;
+
     // Actualiza el estado con el cuadro actual.
     // Devuelve los pinos caidos (nuevos puntos) en cuanto la caida se
     // estabiliza, o -1 si no hay tiro nuevo. En una canaleta devuelve 0 al
@@ -169,6 +178,9 @@ private:
     int caidosCongelados_ = 0;        // lo que tumbo el jugador antes del levante
     int estableAntesDeCero_ = -1;     // ultimo conteo quieto (>0) antes de llegar a 0
     bool cambioSinBarra_ = false;     // la pausa termino sin ver la barra del tiro
+    bool canaletaPendiente_ = false;  // 2.o tiro: barra sin bola, falta ver el rack nuevo
+    int64_t canaletaPendienteMs_ = 0;
+    int64_t rackNuevoDesdeMs_ = 0;    // rack nuevo (mas pinos que los esperados) a la vista
     bool conteoAlArmarValido_ = false; // se midio el conteo al armar el tiro
     int conteoAlArmar_ = 0;            // pinos vistos al armar el tiro
     bool registroAlReanudar_ = false;  // registro hecho al salir de la pausa

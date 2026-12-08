@@ -55,6 +55,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
+| `Z` | **Repetir tiro:** borra el último tiro registrado (p. ej. un 0 fantasma) y el turno vuelve a ese jugador y tiro. Se puede pulsar varias veces para borrar más tiros hacia atrás |
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
 
 ### Ventanas
@@ -439,6 +440,12 @@ llegaba justo al remontar (o no se detectaba) el tiro no se apuntaba y el siguie
 - **Sin frame fantasma.** Si la pausa de acomodo termina sin ver la barra del tiro y la barra
   aparece después sin bola ni caída, solo confirma el cambio de tiro: ya no registra un 0 que
   cerraba el frame (8 + 0).
+- **2.º tiro en 0 solo con rack nuevo.** En el 2.º tiro, una barra sin caída (con o sin bola)
+  ya no apunta 0 al instante: un parpadeo de la barra o una bola fantasma cerraban el frame. El 0
+  se apunta cuando, después de esa barra, la máquina pone el rack nuevo (≥7 pinos y 3 más de
+  los esperados, quieto 1.5 s, dentro de 25 s). Si cayeron pinos, se registran como siempre.
+- **Tecla `Z` (repetir tiro).** Si aun así se cuela un tiro fantasma, `Z` lo borra y el turno
+  vuelve a ese jugador y tiro.
 
 ### 4.14 Verificación del primer tiro tras el acomodo (Boliche-2)
 

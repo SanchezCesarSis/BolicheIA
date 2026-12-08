@@ -668,6 +668,8 @@ void pruebasCanaleta() {
         sim.bola(3);
         sim.quieto(3, 90);
         for (int i = 0; i < 200 && sim.registrado < 0; ++i) sim.cuadro(3, false, i % 20 == 0);
+        // 8/12: el 0 del 2.o tiro se apunta al ver el rack nuevo de la maquina.
+        for (int i = 0; i < 90 && sim.registrado < 0; ++i) sim.cuadro(10);
         comprobar(sim.registrado == 0, "Canaleta en 2.o tiro con barra intermitente",
                   "registrado=" + std::to_string(sim.registrado));
     }
@@ -679,7 +681,7 @@ void pruebasCanaleta() {
         sim.quieto(3, 150);
         int primero = -1, despues = -1;
         for (int i = 0; i < 300; ++i) {
-            const int v = (i < 30) ? 3 : 0;
+            const int v = (i < 30) ? 3 : (i < 150 ? 0 : 10);   // 8/12: luego el rack nuevo
             const int r = sim.cuadro(v, false, i < 60, -1, v > 0 ? 0 : 2000);
             if (r >= 0) {
                 if (primero < 0) primero = r;
@@ -690,6 +692,32 @@ void pruebasCanaleta() {
         comprobar(primero == 0 && despues < 0, "Barrido del 2.o tiro sin bola: 0 (no 3)",
                   "registro=" + std::to_string(primero) + " extra=" + std::to_string(despues));
     }
+    // Frame fantasma (8/12): 2.o tiro con 2 en pie, la barra parpadea sin
+    // bola y el rack NO cambia. Antes apuntaba 0 y cerraba el frame.
+    {
+        Simulador sim;
+        sim.maxEnPie = 2;
+        sim.pieCache = 2;
+        sim.quieto(2, 150);
+        for (int i = 0; i < 6; ++i) { sim.cuadro(2, false, true); sim.quieto(2, 3); }
+        sim.quieto(2, 300);
+        comprobar(sim.registrado < 0, "2.o tiro: barra sin bola y sin rack nuevo no apunta 0",
+                  "registro=" + std::to_string(sim.registrado) + " (esperado ninguno, antes 0)");
+    }
+    // Lo mismo con una bola fantasma de 2 cuadros antes de la barra.
+    {
+        Simulador sim;
+        sim.maxEnPie = 2;
+        sim.pieCache = 2;
+        sim.quieto(2, 150);
+        sim.cuadro(2, true); sim.cuadro(2, true);
+        sim.quieto(2, 60);
+        sim.cuadro(2, false, true); sim.cuadro(2, false, true); sim.cuadro(2, false, true);
+        sim.quieto(2, 300);
+        comprobar(sim.registrado < 0, "2.o tiro: bola fantasma + barra sin rack nuevo no apunta 0",
+                  "registro=" + std::to_string(sim.registrado) + " (esperado ninguno, antes 0)");
+    }
+
     // Falsos positivos de barra: no registran.
     {
         Simulador a;
@@ -902,7 +930,46 @@ void pruebasMarcador() {
 
 } // namespace
 
+void pruebasRepetirTiro() {
+    std::printf("\n== Tecla Z: repetir tiro ==\n");
+    // 8 y luego un 0 fantasma cierra el frame y pasa a B. Z borra el 0 y
+    // vuelve A en su 2.o tiro con 2 en pie.
+    {
+        BowlingGame g({"A", "B"});
+        CachePrimerTiro cache;
+        std::string m;
+        registrarConCache(g, cache, 8, false, m);
+        registrarConCache(g, cache, 0, false, m);
+        const bool pasoAB = g.indiceJugadorActual() == 1;
+        const bool ok = g.deshacerUltimoTiro(m);
+        const Jugador& a = g.jugadores()[0];
+        comprobar(pasoAB && ok && g.indiceJugadorActual() == 0 && a.numeroTiro() == 2 &&
+                      a.pinosEnPieEsperados() == 2 && a.frames[0].size() == 1,
+                  "Z borra el 0 fantasma y vuelve al 2.o tiro",
+                  "jugador=" + std::to_string(g.indiceJugadorActual()) +
+                      " tiro=" + std::to_string(a.numeroTiro()));
+        registrarConCache(g, cache, 2, false, m);
+        comprobar(g.jugadores()[0].frames[0].size() == 2 && g.jugadores()[0].frames[0][1] == 2 &&
+                      g.indiceJugadorActual() == 1,
+                  "Tras Z el tiro repetido cuenta normal (spare)", m);
+    }
+    // Dos Z seguidas borran dos tiros; sin tiros avisa.
+    {
+        BowlingGame g({"A"});
+        std::string m;
+        g.agregarTiro(10, m);
+        g.agregarTiro(3, m);
+        const bool z1 = g.deshacerUltimoTiro(m);
+        const bool z2 = g.deshacerUltimoTiro(m);
+        const bool z3 = g.deshacerUltimoTiro(m);
+        comprobar(z1 && z2 && !z3 && g.jugadores()[0].frames[0].empty() &&
+                      g.jugadores()[0].frames[1].empty(),
+                  "Z varias veces y sin tiros", m);
+    }
+}
+
 int main() {
+    pruebasRepetirTiro();
     pruebasSeguimiento();
     pruebasCasosLimite();
     pruebasSinBola();

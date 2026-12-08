@@ -90,6 +90,7 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
     // Conteo del rack y pinos que siguen en pie
     // ------------------------------------------------------------------
     int rack = (pinosRack >= 0) ? pinosRack : pinosEnPie;
+    const int rackCrudo = limitar(rack, 0, 10);   // sin el tope del marcador
     rack = limitar(rack, 0, maxEnPie);
     int ahoraCuenta = (pinosAhora >= 0) ? pinosAhora : rack;
     ahoraCuenta = limitar(ahoraCuenta, 0, maxEnPie);
@@ -269,6 +270,36 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
         // frame abierto y la barra lo cerrara como 0. Una caida parcial
         // (10 -> 4) o un rack parcial que llega a 0 si se registra.
         const bool rackCompletoSeFue = (baseMedida >= 10 && ahoraCuenta == 0);
+
+        // 2.o tiro, canaleta sin bola: la barra paso y ahora la maquina puso
+        // un rack nuevo. Ese es el cierre real del frame: se apunta 0.
+        if (canaletaPendiente_ &&
+            (puntosRegistrados_ || tiroEnCurso_ ||
+             (ahoraMs - canaletaPendienteMs_) > MS_CANALETA_PENDIENTE)) {
+            canaletaPendiente_ = false;
+            rackNuevoDesdeMs_ = 0;
+        }
+        if (canaletaPendiente_) {
+            const bool rackNuevo = !hayBarra &&
+                                   rackCrudo >= std::max(MIN_RACK_NUEVO, maxEnPie + 3);
+            if (!rackNuevo) {
+                rackNuevoDesdeMs_ = 0;
+            } else if (rackNuevoDesdeMs_ == 0) {
+                rackNuevoDesdeMs_ = ahoraMs;
+            } else if ((ahoraMs - rackNuevoDesdeMs_) >= MS_RACK_NUEVO) {
+                canaletaPendiente_ = false;
+                rackNuevoDesdeMs_ = 0;
+                registrarCaidos(0, 10, ahoraMs);
+                confirmarCambio(ahoraMs);
+                registroSinBola_ = true;
+                // La maquina ya hizo su ciclo: la app no abre otra pausa.
+                registroAlReanudar_ = true;
+                cierreTexto_ = "Puntos: 2.o tiro caidos=0 [barra sin bola y rack nuevo: "
+                               "canaleta]";
+                cierreNuevo_ = true;
+                return 0;
+            }
+        }
         // La barra manda: en cuanto el 0 se mantiene quieto se congela el
         // tiro en 0. Lo que pase despues (pinos arriba, rack que vuelve) es
         // de la maquina. Lo cierra la barra; si no se detecta, el respaldo.
@@ -456,6 +487,24 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                              (caidos == 0 && tiroEnCurso_ && bolaVista_ &&
                               permiteSoloBola_));
 
+                        // 2.o tiro en 0 con bola: tambien espera el rack
+                        // nuevo. Una bola fantasma (reflejo, la bola del
+                        // 1.er tiro en el foso) mas la barra cerraba el frame.
+                        if (registra && caidos == 0 && maxEnPie < 10) {
+                            tiroEnCurso_ = false;
+                            bolaVista_ = false;
+                            bolaCuadros_ = 0;
+                            if (!canaletaPendiente_) {
+                                canaletaPendiente_ = true;
+                                canaletaPendienteMs_ = ahoraMs;
+                                rackNuevoDesdeMs_ = 0;
+                                aviso("2.o tiro en 0: se apunta cuando la maquina ponga el "
+                                      "rack nuevo",
+                                      ahoraMs);
+                            }
+                            enfriamientoMs_ = ahoraMs + MS_ENFRIAMIENTO;
+                            return -1;
+                        }
                         if (registra) {
                             registrarCaidos(caidos, despues, ahoraMs);
                             // El mismo barrido que permitio medir la
@@ -481,6 +530,19 @@ int SeguimientoTiros::actualizar(int pinosEnPie, bool hayBola, bool hayBarra, in
                         // la escena lista y no cayo ningun pino. La maquina
                         // solo baja la barra si paso una bola: es un 0.
                         if (!tiroEnCurso_ && caidos == 0 && barraEnEscenaLista_ &&
+                            pinosAntes_ > 0 && vistosRack_ > 0 && maxEnPie < 10) {
+                            // 2.o tiro: la barra sola no basta (parpadeos de
+                            // la barra = frame fantasma). Se espera el rack
+                            // nuevo que pone la maquina al cerrar el frame.
+                            if (!canaletaPendiente_) {
+                                canaletaPendiente_ = true;
+                                canaletaPendienteMs_ = ahoraMs;
+                                rackNuevoDesdeMs_ = 0;
+                                aviso("Barra sin bola en el 2.o tiro: se apunta 0 solo si la "
+                                      "maquina pone el rack nuevo",
+                                      ahoraMs);
+                            }
+                        } else if (!tiroEnCurso_ && caidos == 0 && barraEnEscenaLista_ &&
                             pinosAntes_ > 0 && vistosRack_ > 0) {
                             registrarCaidos(0, despues, ahoraMs);
                             confirmarCambio(ahoraMs);
@@ -566,6 +628,8 @@ void SeguimientoTiros::tiroManual(int64_t ahoraMs, int enPieEsperado) {
     registroSinBola_ = false;
     rackLevantado_ = false;
     cambioSinBarra_ = false;
+    canaletaPendiente_ = false;
+    rackNuevoDesdeMs_ = 0;
     estableAntesDeCero_ = -1;
     inicioCaidaMs_ = 0;
     escenaDesdeMs_ = ahoraMs;
@@ -699,6 +763,9 @@ void SeguimientoTiros::reiniciar() {
     caidosCongelados_ = 0;
     estableAntesDeCero_ = -1;
     cambioSinBarra_ = false;
+    canaletaPendiente_ = false;
+    canaletaPendienteMs_ = 0;
+    rackNuevoDesdeMs_ = 0;
     cierreNuevo_ = false;
     cierreTexto_.clear();
 }

@@ -149,6 +149,7 @@ void BowlingGame::reiniciar(const std::vector<std::string>& nombres) {
     cambioPendiente_ = false;
     framePendiente_ = -1;
     ultimoJugador_ = ultimoFrame_ = ultimoIndice_ = -1;
+    historial_.clear();
 }
 
 bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
@@ -169,8 +170,37 @@ bool BowlingGame::registrarPuntos(int pinos, std::string& error) {
     ultimoFrame_ = framePendiente_;
     ultimoIndice_ = (int)j.frames[framePendiente_].size();
     j.registrarTiro(pinos);
+    historial_.push_back({ultimoJugador_, ultimoFrame_, ultimoIndice_});
     cambioPendiente_ = true;
     error.clear();
+    return true;
+}
+
+bool BowlingGame::deshacerUltimoTiro(std::string& mensaje) {
+    if (historial_.empty()) { mensaje = "No hay tiro para repetir"; return false; }
+    const PosTiro p = historial_.back();
+    Jugador& j = jugadores_[p.jugador];
+    std::vector<int>& f = j.frames[p.frame];
+    if (p.indice != (int)f.size() - 1) { mensaje = "No hay tiro para repetir"; return false; }
+    const int valor = f.back();
+    f.pop_back();
+    historial_.pop_back();
+
+    // Le toca otra vez a ese jugador, en ese tiro.
+    actual_ = p.jugador;
+    terminado_ = false;
+    cambioPendiente_ = false;
+    framePendiente_ = -1;
+    if (historial_.empty()) {
+        ultimoJugador_ = ultimoFrame_ = ultimoIndice_ = -1;
+    } else {
+        ultimoJugador_ = historial_.back().jugador;
+        ultimoFrame_ = historial_.back().frame;
+        ultimoIndice_ = historial_.back().indice;
+    }
+    mensaje = "Tiro borrado (" + j.nombre + ", frame " + std::to_string(p.frame + 1) +
+              ", tiro " + std::to_string(p.indice + 1) + " = " + std::to_string(valor) +
+              "): repite el tiro";
     return true;
 }
 

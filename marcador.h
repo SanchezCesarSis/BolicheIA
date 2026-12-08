@@ -51,6 +51,10 @@ public:
     // (p. ej. un strike falso 10 -> 9 devuelve el turno al mismo jugador para
     // su segundo tiro). Como es el ultimo tiro, nadie ha tirado despues.
     bool corregirUltimoTiro(int nuevo, std::string& mensaje);
+    // Borra el ULTIMO tiro registrado (tecla Z, "repetir tiro"): el turno
+    // vuelve a ese jugador y tiro, como si no hubiera tirado. Se puede
+    // repetir para borrar varios tiros hacia atras.
+    bool deshacerUltimoTiro(std::string& mensaje);
     bool hayUltimoTiro() const { return ultimoJugador_ >= 0; }
     int ultimoJugador() const { return ultimoJugador_; }
     int ultimoFrame() const { return ultimoFrame_; }
@@ -71,6 +75,8 @@ private:
     int ultimoJugador_ = -1;         // posicion del ultimo tiro registrado
     int ultimoFrame_ = -1;
     int ultimoIndice_ = -1;
+    struct PosTiro { int jugador, frame, indice; };
+    std::vector<PosTiro> historial_;  // tiros registrados, en orden
 };
 
 std::string formatearTiros(const std::vector<int>& tiros);

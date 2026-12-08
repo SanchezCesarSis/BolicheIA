@@ -1100,6 +1100,31 @@ void procesarVideo() {
                 alertaHUD = "No hay tiro para corregir";
             }
             std::cout << alertaHUD << std::endl;
+        } else if (tecla == 'z' || tecla == 'Z') {
+            // Repetir tiro: borra el ultimo tiro registrado (p. ej. un 0
+            // fantasma) y el turno vuelve a ese jugador y tiro.
+            std::string mensaje;
+            if (juego.deshacerUltimoTiro(mensaje)) {
+                const Jugador& j = juego.jugadorActual();
+                if (j.numeroTiro() == 2) {
+                    cache.pie = j.pinosEnPieEsperados();
+                    cache.frame = j.frameActual();
+                    cache.jugador = juego.indiceJugadorActual();
+                } else {
+                    cache.limpiar();
+                }
+                // Se quita la pausa de acomodo que abrio el tiro borrado y la
+                // vision empieza de cero con el tope correcto.
+                ignorarPinosHastaMs = 0;
+                pausaMaquina = false;
+                seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+                verificador.cancelar();
+                revisandoTiro = false;
+                resultadoHastaMs = 0;
+                ultimoTiro = -1;
+            }
+            alertaHUD = mensaje;
+            std::cout << mensaje << std::endl;
         } else if (tecla == 'r' || tecla == 'R') {
             juego.reiniciar(nombres);
             seguimiento.reiniciar();
