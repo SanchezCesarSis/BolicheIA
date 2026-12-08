@@ -43,6 +43,10 @@ namespace {
 
 constexpr int CAMARA_ANCHO = 1280;
 constexpr int CAMARA_ALTO = 720;
+// 30 FPS en MJPG: con DirectShow muchas webcams sin comprimir (YUY2) bajan a
+// 10-15 FPS en 1280x720. Mas cuadros = mas oportunidades de ver la bola (se
+// confirma con 2 cuadros) y la barra. Los tiempos del seguimiento van en ms.
+constexpr int CAMARA_FPS = 30;
 
 int64_t ahoraMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -343,12 +347,17 @@ bool abrirCamara(cv::VideoCapture& cam) {
             cam.open(indice, cv::CAP_DSHOW);
             if (!cam.isOpened()) cam.open(indice);
             if (!cam.isOpened()) continue;
+            // En DirectShow el formato se pide ANTES de la resolucion.
+            cam.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
             cam.set(cv::CAP_PROP_FRAME_WIDTH, CAMARA_ANCHO);
             cam.set(cv::CAP_PROP_FRAME_HEIGHT, CAMARA_ALTO);
+            cam.set(cv::CAP_PROP_FPS, CAMARA_FPS);
             aplicarAjustesCamara(cam);
             std::cout << "Camara abierta: indice " << indice << " a "
                       << (int)cam.get(cv::CAP_PROP_FRAME_WIDTH) << "x"
-                      << (int)cam.get(cv::CAP_PROP_FRAME_HEIGHT) << std::endl;
+                      << (int)cam.get(cv::CAP_PROP_FRAME_HEIGHT) << " @ "
+                      << cam.get(cv::CAP_PROP_FPS) << " FPS pedidos a la camara"
+                      << std::endl;
             return true;
         } catch (const cv::Exception& e) {
             std::cout << "Camara " << indice << ": " << e.what() << std::endl;
