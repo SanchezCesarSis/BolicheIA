@@ -1023,6 +1023,39 @@ void pruebasClaveAtajos() {
                   "clave: ESC cancela y sigue bloqueado", "");
         ClaveAtajos sin("");
         comprobar(sin.filtrar('r', 1000) == 'r', "clave: vacia = sin bloqueo", "");
+        {
+            ClaveAtajos k("2026");
+            k.filtrar(ClaveAtajos::TECLA_CAMBIO, 1000);
+            escribir(k, "2026", 1100);
+            k.filtrar(13, 1200);
+            comprobar(k.pidiendo() && k.texto().rfind("NUEVA CLAVE", 0) == 0,
+                      "clave: Ctrl+K con la clave actual pide la nueva", k.texto());
+            escribir(k, "123", 1300);
+            k.filtrar(13, 1300);
+            comprobar(k.clave() == "2026" && k.pidiendo(), "clave: nueva de 3 caracteres no vale",
+                      k.mensaje());
+            escribir(k, "7788", 1400);
+            k.filtrar(13, 1400);
+            escribir(k, "7788", 1500);
+            const int r = k.filtrar(13, 1500);
+            comprobar(r == -1 && k.clave() == "7788" && !k.pidiendo(),
+                      "clave: se cambia escribiendola dos veces", k.mensaje());
+            k.filtrar('r', 2000);
+            escribir(k, "2026", 2100);
+            comprobar(k.filtrar(13, 2200) == -1, "clave: la vieja ya no sirve", "");
+            k.filtrar('r', 2300);
+            escribir(k, "7788", 2400);
+            comprobar(k.filtrar(13, 2500) == 'r', "clave: la nueva si sirve", "");
+            ClaveAtajos d("2026");
+            d.filtrar(ClaveAtajos::TECLA_CAMBIO, 1000);
+            escribir(d, "2026", 1000);
+            d.filtrar(13, 1000);
+            escribir(d, "1111", 1100);
+            d.filtrar(13, 1100);
+            escribir(d, "2222", 1200);
+            d.filtrar(13, 1200);
+            comprobar(d.clave() == "2026", "clave: si no coinciden no se cambia", d.mensaje());
+        }
         ClaveAtajos l("2026");
         l.filtrar('L', 1000);
         comprobar(l.pidiendo(), "clave: L (luz) tambien pide clave", "");

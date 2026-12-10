@@ -585,7 +585,7 @@ void procesarVideo() {
     ConfirmacionTecla confirmacion;
     std::string textoConfirmacion;
     // Todos los atajos piden contrasena (ver clave_atajos.h).
-    ClaveAtajos claveAtajos(ClaveAtajos::claveConfigurada(CLAVE_ATAJOS));
+    ClaveAtajos claveAtajos(ClaveAtajos::claveConfigurada(CLAVE_ATAJOS), ClaveAtajos::ARCHIVO);
     // Pausa del juego (tecla P): la vision no cuenta ni registra nada.
     bool pausaJuego = false;
     // Lee una tecla y la pasa por la contrasena.
