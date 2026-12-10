@@ -355,11 +355,20 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
     cv::namedWindow(ventanaTablero_, cv::WINDOW_NORMAL);
     cv::moveWindow(ventanaTablero_, reparto.monitorTablero.x, reparto.monitorTablero.y);
     cv::resizeWindow(ventanaTablero_, anchoTab_, altoTab_);
-    try {
-        cv::setWindowProperty(ventanaTablero_, cv::WND_PROP_FULLSCREEN,
-                              cv::WINDOW_FULLSCREEN);
-    } catch (const cv::Exception& e) {
-        std::cout << "No se pudo activar pantalla completa: " << e.what() << std::endl;
+    if (TABLERO_FULLSCREEN) {
+        try {
+            cv::setWindowProperty(ventanaTablero_, cv::WND_PROP_FULLSCREEN,
+                                  cv::WINDOW_FULLSCREEN);
+        } catch (const cv::Exception& e) {
+            std::cout << "No se pudo activar pantalla completa: " << e.what() << std::endl;
+        }
+    } else {
+#ifdef _WIN32
+        // Pantalla completa en modo ventana: ventana normal (con barra de
+        // titulo) maximizada en el monitor del tablero.
+        HWND hTab = FindWindowW(nullptr, L"Tablero - Boliche IA");
+        if (hTab) ShowWindow(hTab, SW_MAXIMIZE);
+#endif
     }
 
     lienzoTab_ = cv::Mat(altoTab_, anchoTab_, CV_8UC3, cv::Scalar(120, 24, 24));

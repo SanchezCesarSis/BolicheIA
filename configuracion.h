@@ -94,6 +94,10 @@ inline constexpr double PINO_BASE_MIN = 0.39;
 // BOLICHEIA_CLAVE (en el .bat: set BOLICHEIA_CLAVE=...). Vacia = sin clave.
 inline constexpr const char* CLAVE_ATAJOS = "2026";
 
+// Tablero: false = pantalla completa en modo ventana (ventana maximizada con
+// barra de titulo, pedido de Aiden 10/12/2026); true = fullscreen exclusivo.
+inline constexpr bool TABLERO_FULLSCREEN = false;
+
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 1;
 // ESC en la configuracion (modo prueba) arranca con estos jugadores.

@@ -818,6 +818,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 10/12/2026 (f) | **hilo-final-version-pendiente.** El tablero ya no abre en fullscreen: abre maximizado en modo ventana (con barra de título) en su monitor. `TABLERO_FULLSCREEN=true` vuelve al fullscreen. |
 | 10/12/2026 (e) | **hilo-final-version-pendiente.** Ventanas (Windows): la cámara se queda siempre al fondo (vuelve sola si alguien la activa). La configuración se centra sobre el tablero y queda enlazada a él (ventana propiedad del tablero, siempre encima, el tablero no acepta clics y la configuración recupera el foco) hasta que termina. |
 | 10/12/2026 (d) | **hilo-final-version-pendiente.** Jugadores de 1 a 8 (`MIN_JUGADORES=1`). `ESC` en la configuración sigue arrancando con 4 (`JUGADORES_POR_DEFECTO`). Con 1-3 jugadores la tabla del tablero no estira las filas: queda centrada con el alto de fila de 4. |
 | 10/12/2026 (c) | **hilo-final-version-pendiente.** Tecla `L` luz azul/blanca (azul = color, blanca = B/N como la estable) e indicador discreto en el tablero. Con luz azul los pinos se guían por las franjas rojas del cuello (`vision/franjas_pinos.h`): cada par de franjas apiladas es un pino en pie; si no tiene caja de la IA se agrega (con ≥3 cuellos de referencia, a la misma altura que ellos y sin pasar de los pinos esperados). En la captura de Aiden la IA tenía 9 cajas y las franjas dieron el 10.º (el que está detrás del 1). |
