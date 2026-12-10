@@ -13,6 +13,7 @@
 #include "vision/validador_pinos.h"
 #include "vision/verificador_acomodo.h"
 #include "vision/mapa_pinos.h"
+#include "vision/franjas_pinos.h"
 
 #include <opencv2/opencv.hpp>
 
@@ -458,6 +459,26 @@ void procesarVideo() {
                                     : std::string("bolos.onnx"))
                   << std::endl;
     }
+
+    // Modo de luz de la pista (tecla L): luz AZUL = camara a color, pinos de
+    // pinos.onnx y franjas rojas; luz BLANCA = camara en B/N y todo como la
+    // version estable. Se recuerda en luz_pista.txt junto al .exe;
+    // BOLICHEIA_LUZ=azul|blanca manda sobre el archivo.
+    bool luzAzulModo = LUZ_AZUL_POR_DEFECTO;
+    {
+        std::string valor;
+        if (const char* e = std::getenv("BOLICHEIA_LUZ")) valor = e;
+        else {
+            std::ifstream archivo("luz_pista.txt");
+            archivo >> valor;
+        }
+        for (char& c : valor) c = (char)std::tolower((unsigned char)c);
+        if (valor.rfind("azul", 0) == 0) luzAzulModo = true;
+        else if (valor.rfind("blanca", 0) == 0) luzAzulModo = false;
+        std::cout << "Luz de pista: " << (luzAzulModo ? "AZUL (camara a color)"
+                                                     : "BLANCA (camara B/N)")
+                  << std::endl;
+    }
     const int ANCHO = detector.anchoEntrada();
     const int ALTO = detector.altoEntrada();
 
@@ -648,7 +669,8 @@ void procesarVideo() {
     cv::Mat frame;
     cv::Mat frameReducida;
     cv::Mat frameIA;
-    cv::Mat frameColor;   // copia a color para pinos.onnx (antes del filtro B/N)
+    cv::Mat frameColor;   // cuadro a color (luz azul) para pinos.onnx y las franjas
+    ResultadoFranjas franjasCuadro;
     std::vector<Deteccion> detecciones;
 
     while (!salir) {
@@ -704,14 +726,11 @@ void procesarVideo() {
             luzAzulPista = (b > 1.12 * std::max(1.0, rg)) && (b - rg > 6.0);
         }
 
-        // pinos.onnx trabaja con el cuadro a color: se guarda antes del B/N.
-        if (detectorPinos) {
-            if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) frame.copyTo(frameColor);
-            else frameColor = frame;
-        }
+        // Luz blanca = camara en B/N (como la version estable); luz azul = color.
+        const bool camaraBN = !luzAzulModo;
+        if (luzAzulModo) frameColor = frame;
 
-        // Filtro permanente: la camara trabaja siempre en blanco y negro
-        if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
+        if (camaraBN) {
             cv::cvtColor(frame, frame, cv::COLOR_BGR2GRAY);
             cv::cvtColor(frame, frame, cv::COLOR_GRAY2BGR);
         }
@@ -735,7 +754,7 @@ void procesarVideo() {
             // La correccion se aplica sobre la imagen ya reducida al tamano de
             // entrada del modelo: mismo resultado con mucho menos coste.
             cv::resize(frame, frameReducida, cv::Size(ANCHO, ALTO), 0, 0, cv::INTER_LINEAR);
-            const InfoGris info = analizarGris(frameReducida, CAMARA_SIEMPRE_BLANCO_Y_NEGRO);
+            const InfoGris info = analizarGris(frameReducida, camaraBN);
             frameIA = prepararParaIA(frameReducida, luzAzul, luzAzulPista);
 
             // Barra barredora por movimiento entre cuadros. Con la camara en
@@ -747,7 +766,7 @@ void procesarVideo() {
             // Ejecutar la deteccion en la GPU
             detecciones = detector.detectar(frameIA, width, height, luzAzul);
             double ms_ia = detector.ultimoMs();
-            if (detectorPinos) {
+            if (detectorPinos && luzAzulModo) {
                 // Los pinos de bolos.onnx (B/N) se cambian por los del modelo a color.
                 detecciones.erase(std::remove_if(detecciones.begin(), detecciones.end(),
                                                  [](const Deteccion& d) { return d.clase == 1; }),
@@ -795,10 +814,23 @@ void procesarVideo() {
                 }
             }
 
+            // Luz azul: los pinos se guian por las franjas rojas del cuello
+            // (vision/franjas_pinos.h). Un par de franjas sin caja de la IA es
+            // un pino tapado o perdido en el azul: se agrega su caja, sin
+            // pasar de los pinos que espera el marcador.
+            franjasCuadro = ResultadoFranjas();
+            if (luzAzulModo && !frameColor.empty()) {
+                int tope = juego.pinosEnPieEsperados();
+                if (tope < 0 || tope > 10) tope = 10;
+                franjasCuadro = pinosPorFranjas(frameColor, cajasPinos, tope);
+                for (const cv::Rect& r : franjasCuadro.cajasNuevas)
+                    if (cajaPinoPlausible(r, width, height)) cajasPinos.push_back(r);
+            }
+
             // La barra real es azul con rayas magenta: si la IA no la ve,
             // se busca su firma de color en la imagen real. Con la camara en
             // blanco y negro esa firma no existe: manda el movimiento.
-            if (!hayBarra && !CAMARA_SIEMPRE_BLANCO_Y_NEGRO && BARRA_POR_COLOR) {
+            if (!hayBarra && !camaraBN && BARRA_POR_COLOR) {
                 cv::Rect barraColor;
                 if (detectarBarra(frameReducida, barraColor, info)) {
                     hayBarra = true;
@@ -1107,6 +1139,7 @@ void procesarVideo() {
         estado.cambioPendiente = juego.cambioTurnoPendiente();
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul || luzAzulPista;
+        estado.camaraBN = !luzAzulModo;
         estado.alerta = alertaHUD;
         const AvisoPista avisoMostrado = avisoEnPantalla(ahoraMs());
         estado.aviso = avisoMostrado;
@@ -1117,6 +1150,7 @@ void procesarVideo() {
         datosTablero.pinosEnPie = pinosEnPie;
         datosTablero.ultimoTiro = ultimoTiro;
         datosTablero.mapaListo = mapaPinos.listo();
+        datosTablero.modoLuz = luzAzulModo ? 1 : 0;
         datosTablero.pinos = mapaPinos.estado();
         ventanas.mostrarTablero(juego, datosTablero);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
@@ -1179,7 +1213,16 @@ void procesarVideo() {
 
         if (tecla == 27) { salir = true; break; } // ESC (confirmado) para salir
 
-        if (tecla == 'p' || tecla == 'P') {
+        if (tecla == 'l' || tecla == 'L') {
+            luzAzulModo = !luzAzulModo;
+            std::ofstream("luz_pista.txt") << (luzAzulModo ? "azul" : "blanca") << "\n";
+            // La imagen cambia (color <-> B/N): el detector de barra por
+            // movimiento empieza de cero para no ver un "destello".
+            detectorBarra.reiniciar();
+            alertaHUD = luzAzulModo ? "Luz AZUL: camara a color + franjas rojas"
+                                    : "Luz BLANCA: camara en blanco y negro";
+            std::cout << alertaHUD << std::endl;
+        } else if (tecla == 'p' || tecla == 'P') {
             pausaJuego = !pausaJuego;
             if (!pausaJuego) {
                 // Al reanudar la vision empieza de cero con lo que espera el

@@ -39,6 +39,7 @@ add_executable(Boliche_inteligente
         interfaz/tablero.h
         interfaz/texto.h
         vision/mapa_pinos.h
+        vision/franjas_pinos.h
         vision/detector_barra.cpp
         vision/detector_barra.h
         vision/detector_yolo.cpp

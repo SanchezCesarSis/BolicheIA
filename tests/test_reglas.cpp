@@ -12,6 +12,7 @@
 #include "interfaz/clave_atajos.h"
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
+#include "vision/franjas_pinos.h"
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/verificador_acomodo.h"
@@ -1015,11 +1016,75 @@ void pruebasClaveAtajos() {
                   "clave: ESC cancela y sigue bloqueado", "");
         ClaveAtajos sin("");
         comprobar(sin.filtrar('r', 1000) == 'r', "clave: vacia = sin bloqueo", "");
+        ClaveAtajos l("2026");
+        l.filtrar('L', 1000);
+        comprobar(l.pidiendo(), "clave: L (luz) tambien pide clave", "");
     }
+}
+
+// Cuadro sintetico con luz azul: fondo azul y, por cada pino, cuerpo azul
+// algo mas claro con dos franjas magenta en el cuello.
+cv::Mat cuadroAzul(const std::vector<cv::Point>& cuellos, int anchoCuello, bool reflejoPiso) {
+    cv::Mat img(720, 1280, CV_8UC3, cv::Scalar(200, 20, 30));
+    for (const cv::Point& c : cuellos) {
+        const int w = anchoCuello;
+        cv::rectangle(img, cv::Rect(c.x - w, c.y - 2 * w, 2 * w, 8 * w), cv::Scalar(255, 40, 40),
+                      cv::FILLED);
+        cv::rectangle(img, cv::Rect(c.x - w / 2, c.y, w, w / 3), cv::Scalar(230, 0, 220), cv::FILLED);
+        cv::rectangle(img, cv::Rect(c.x - w / 2, c.y + w * 2 / 3, w, w / 3), cv::Scalar(230, 0, 220),
+                      cv::FILLED);
+    }
+    // Raya suelta del piso (una sola franja, no es un cuello)
+    if (reflejoPiso) cv::rectangle(img, cv::Rect(900, 650, 40, 10), cv::Scalar(230, 0, 220), cv::FILLED);
+    return img;
+}
+
+void pruebasFranjas() {
+    const int w = 30;
+    std::vector<cv::Point> cuellos;
+    for (int k = 0; k < 4; ++k) cuellos.push_back({400 + k * 140, 200});   // 7 8 9 10
+    for (int k = 0; k < 3; ++k) cuellos.push_back({470 + k * 140, 260});   // 4 5 6
+    for (int k = 0; k < 2; ++k) cuellos.push_back({540 + k * 140, 320});   // 2 3
+    cuellos.push_back({610, 380});                                         // 1
+    auto cajaDe = [&](const cv::Point& c) { return cv::Rect(c.x - w, c.y - 2 * w, 2 * w, 8 * w); };
+
+    const cv::Mat img = cuadroAzul(cuellos, w, true);
+    std::vector<cv::Rect> ia;
+    for (int i = 0; i < 10; ++i)
+        if (i != 1 && i != 4) ia.push_back(cajaDe(cuellos[i]));   // la IA perdio el 8 y el 4
+    const ResultadoFranjas r = pinosPorFranjas(img, ia, 10);
+    comprobar((int)r.cuellos.size() == 10, "franjas: 10 cuellos (pares de franjas)",
+              std::to_string(r.cuellos.size()));
+    comprobar(r.confirmadas == 8 && r.cajasNuevas.size() == 2,
+              "franjas: los 2 pinos que la IA no vio se agregan",
+              "confirmadas=" + std::to_string(r.confirmadas) +
+                  " nuevas=" + std::to_string(r.cajasNuevas.size()));
+    bool enSuLugar = r.cajasNuevas.size() == 2;
+    for (const cv::Rect& c : r.cajasNuevas) {
+        const bool es8 = std::abs(c.x + c.width / 2 - cuellos[1].x) < w;
+        const bool es4 = std::abs(c.x + c.width / 2 - cuellos[4].x) < w;
+        enSuLugar = enSuLugar && (es8 || es4);
+    }
+    comprobar(enSuLugar, "franjas: las cajas nuevas caen sobre el 8 y el 4", "");
+
+    const ResultadoFranjas tope = pinosPorFranjas(img, ia, 9);
+    comprobar(ia.size() + tope.cajasNuevas.size() == 9, "franjas: no pasa del tope del marcador",
+              std::to_string(ia.size() + tope.cajasNuevas.size()));
+
+    std::vector<cv::Rect> pocas = {cajaDe(cuellos[0]), cajaDe(cuellos[9])};
+    comprobar(pinosPorFranjas(img, pocas, 10).cajasNuevas.empty(),
+              "franjas: sin 3 cuellos de referencia no inventa pinos", "");
+
+    // Pinos caidos: no hay pares de franjas horizontales -> nada nuevo.
+    const cv::Mat vacio = cuadroAzul({}, w, true);
+    std::vector<cv::Rect> tres = {cajaDe(cuellos[0]), cajaDe(cuellos[2]), cajaDe(cuellos[3])};
+    comprobar(pinosPorFranjas(vacio, tres, 10).cajasNuevas.empty(),
+              "franjas: una raya suelta del piso no es un pino", "");
 }
 
 int main() {
     pruebasClaveAtajos();
+    pruebasFranjas();
     pruebasRepetirTiro();
     pruebasSeguimiento();
     pruebasCasosLimite();

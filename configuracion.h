@@ -31,10 +31,11 @@ inline constexpr float UMBRAL_BARRA = 0.45f;
 // Umbral propio: BOLICHEIA_UMBRAL_PINO_COLOR.
 inline constexpr float UMBRAL_PINO_COLOR = 0.35f;
 
-// Camara A COLOR (10/12/2026, pedido de Aiden): el modelo de pinos
-// (pinos.onnx) esta entrenado con fotos a color y luz azul. true vuelve al
-// filtro permanente en blanco y negro de antes.
-inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = false;
+// Modo de luz al arrancar si no hay luz_pista.txt ni BOLICHEIA_LUZ. Se
+// cambia en vivo con la tecla L (con contrasena):
+// - luz AZUL: camara a color, pinos de pinos.onnx + franjas rojas del cuello.
+// - luz BLANCA: camara en blanco y negro, todo igual que la version estable.
+inline constexpr bool LUZ_AZUL_POR_DEFECTO = true;
 
 // Barra por firma de color (rayas magenta / cuerpo azul). Apagada: con la
 // luz azul de la pista el "cuerpo azul" puede encenderse con el fondo, y la
@@ -88,8 +89,8 @@ inline constexpr int64_t MS_RACK = 1200;
 // ~0.49-0.54: ahi conviene BOLICHEIA_PINO_BASE_MIN=0.45.
 inline constexpr double PINO_BASE_MIN = 0.39;
 
-// Contrasena de los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER, ESPACIO
-// y P). Se puede cambiar sin compilar con la variable de entorno
+// Contrasena de los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER, ESPACIO,
+// P y L). Se puede cambiar sin compilar con la variable de entorno
 // BOLICHEIA_CLAVE (en el .bat: set BOLICHEIA_CLAVE=...). Vacia = sin clave.
 inline constexpr const char* CLAVE_ATAJOS = "2026";
 

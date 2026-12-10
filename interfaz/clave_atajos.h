@@ -6,7 +6,7 @@
 
 // ------------------------------------------------------------------
 // Contrasena para los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER,
-// ESPACIO y P). Evita que un jugador cambie el marcador o pause la partida.
+// ESPACIO, P y L). Evita que un jugador cambie el marcador o pause la partida.
 //
 // - Con el teclado bloqueado, un atajo no hace nada: abre "CLAVE: ____".
 //   Se teclea la clave y ENTER. Si es correcta se ejecuta el atajo que se
@@ -39,7 +39,7 @@ public:
         switch (t) {
         case 27: case 13: case ' ':
         case 'r': case 'R': case 'c': case 'C': case 'z': case 'Z':
-        case 't': case 'T': case 'p': case 'P':
+        case 't': case 'T': case 'p': case 'P': case 'l': case 'L':
             return true;
         default:
             return t >= '0' && t <= '9';

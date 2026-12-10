@@ -441,7 +441,7 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
     cv::rectangle(lienzo, pie, LINEA, px(2));
     {
         // El triangulo (8.9 radios de alto) ocupa casi todo el pie.
-        const int radio = std::max(px(12), std::min(px(19), (int)(pie.height / 9.6)));
+        const int radio = std::max(px(12), std::min(px(19), (int)(pie.height / 10.5)));
         const cv::Point centro(W / 2, pie.y + pie.height / 2);
         dibujarDiagrama(lienzo, d, centro, radio);
         const int yc = centro.y + px(14);
@@ -460,5 +460,19 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
                                grosorPara(eN) + 1);
         textoEn(lienzo, d.pinosEnPie == 1 ? "pino en pie" : "pinos en pie",
                 centro.x + bordeDiag + wP + px(16), yc, F_NORMAL, eL, TEXTO, grosorPara(eL));
+    }
+
+    // Indicador discreto del modo de camara (tecla L), esquina inferior
+    // derecha del pie: punto de color + texto pequeno y apagado.
+    if (d.modoLuz >= 0) {
+        const bool azul = d.modoLuz == 1;
+        const std::string t = azul ? "LUZ AZUL - COLOR" : "LUZ BLANCA - B/N";
+        const double e = escalaQueCabe(t, F_NORMAL, px(220), px(16));
+        const int yInd = pie.y + pie.height - px(16);
+        const int w = textoEn(lienzo, t, pie.x + pie.width - px(14), yInd, F_NORMAL, e,
+                              TEXTO_APAGADO, std::max(1, grosorPara(e) - 1), true);
+        cv::circle(lienzo, cv::Point(pie.x + pie.width - px(14) - w - px(12), yInd), px(5),
+                   azul ? cv::Scalar(255, 160, 40) : cv::Scalar(235, 235, 235), cv::FILLED,
+                   cv::LINE_AA);
     }
 }

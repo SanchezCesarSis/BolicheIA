@@ -25,6 +25,7 @@ struct DatosTablero {
     int ultimoTiro = -1;        // pinos del ultimo tiro registrado
     std::array<int, 10> pinos;  // pino i+1: 1 en pie, 0 caido, -1 sin dato
     bool mapaListo = false;     // se sabe que pino es cual
+    int modoLuz = -1;           // indicador discreto: 1 luz azul (color), 0 blanca (B/N)
     std::time_t ahora = 0;      // hora para el reloj (0 = hora actual)
     DatosTablero() { pinos.fill(-1); }
 };

@@ -494,7 +494,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     std::string infoIA = "IA: " + std::to_string(estado.msIA) + " ms (" +
                          std::to_string((int)(1000.0 / std::max(0.01, estado.msIA))) +
                          " FPS) | " + dispositivo;
-    infoIA += CAMARA_SIEMPRE_BLANCO_Y_NEGRO ? " | B/N ON (morfologia)" : " | COLOR";
+    infoIA += estado.camaraBN ? " | LUZ BLANCA (B/N)" : " | LUZ AZUL (color)";
     if (realceVista) infoIA += " | luz azul: vista realzada";
 
     cv::Rect franja(0, 0, ANCHO_CAMARA, estado.alerta.empty() ? 304 : 348);
@@ -577,9 +577,8 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
                      (int)(barraDetectada.width * sx),
                      (int)(barraDetectada.height * sy));
         cv::rectangle(lienzoCam_, box, cv::Scalar(0, 0, 255), 3);
-        const std::string etiquetaBarra = CAMARA_SIEMPRE_BLANCO_Y_NEGRO
-                                              ? "Barra Barredora (B/N)"
-                                              : "Barra Barredora (color)";
+        const std::string etiquetaBarra = estado.camaraBN ? "Barra Barredora (B/N)"
+                                                             : "Barra Barredora (color)";
         cv::putText(lienzoCam_, etiquetaBarra,
                     cv::Point(box.x, std::max(24, box.y - 8)),
                     cv::FONT_HERSHEY_SIMPLEX, fEtiqueta, cv::Scalar(0, 0, 255), 2);

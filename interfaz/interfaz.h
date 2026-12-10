@@ -65,6 +65,7 @@ struct EstadoVista {
     bool cambioPendiente = false;
     bool pausaMaquina = false;
     bool luzAzul = false;
+    bool camaraBN = false;  // luz blanca: camara en blanco y negro
     std::string alerta;   // aviso al operador (vacio = sin aviso)
     AvisoPista aviso;     // esperar / tirar (tambien en el tablero)
 };
