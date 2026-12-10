@@ -671,6 +671,7 @@ void procesarVideo() {
     cv::Mat frameIA;
     cv::Mat frameColor;   // cuadro a color (luz azul) para pinos.onnx y las franjas
     ResultadoFranjas franjasCuadro;
+    std::vector<cv::Rect> cajasFranja;   // pinos agregados por franjas (no se fusionan)
     std::vector<Deteccion> detecciones;
 
     while (!salir) {
@@ -823,9 +824,16 @@ void procesarVideo() {
                 int tope = juego.pinosEnPieEsperados();
                 if (tope < 0 || tope > 10) tope = 10;
                 franjasCuadro = pinosPorFranjas(frameColor, cajasPinos, tope);
-                for (const cv::Rect& r : franjasCuadro.cajasNuevas)
-                    if (cajaPinoPlausible(r, width, height)) cajasPinos.push_back(r);
+                cajasFranja.clear();
+                for (const cv::Rect& r : franjasCuadro.cajasNuevas) {
+                    if (!cajaPinoPlausible(r, width, height)) continue;
+                    cajasPinos.push_back(r);
+                    cajasFranja.push_back(r);
+                }
+            } else {
+                cajasFranja.clear();
             }
+            validador.protegerCajas(cajasFranja);
 
             // La barra real es azul con rayas magenta: si la IA no la ve,
             // se busca su firma de color en la imagen real. Con la camara en
@@ -1140,6 +1148,11 @@ void procesarVideo() {
         estado.pausaMaquina = pausaMaquina;
         estado.luzAzul = luzAzul || luzAzulPista;
         estado.camaraBN = !luzAzulModo;
+        if (luzAzulModo) {
+            for (const CuelloPino& c : franjasCuadro.cuellos) estado.cuellos.push_back(c.zona());
+            estado.cajasFranja = cajasFranja;
+            estado.cuellosConfirmados = franjasCuadro.confirmadas;
+        }
         estado.alerta = alertaHUD;
         const AvisoPista avisoMostrado = avisoEnPantalla(ahoraMs());
         estado.aviso = avisoMostrado;

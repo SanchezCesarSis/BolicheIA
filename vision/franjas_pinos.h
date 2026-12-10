@@ -41,8 +41,8 @@ namespace franjas {
 
 // Umbrales de color (BGR, 0-255) y forma. Medidos sobre la captura del
 // 10/12/2026 con luz azul: franjas R~200-245, G~0; fondo azul R<60.
-inline constexpr int R_MIN = 90;
-inline constexpr int R_MENOS_G_MIN = 60;
+inline constexpr int R_MIN = 60;
+inline constexpr int R_MENOS_G_MIN = 45;
 inline constexpr double ASPECTO_MIN = 1.2;   // ancho / alto de la franja de arriba
 inline constexpr double RELLENO_MIN = 0.45;  // area / (ancho x alto)
 // Proporciones por defecto de la caja del pino respecto al ancho del cuello
@@ -217,6 +217,13 @@ inline ResultadoFranjas pinosPorFranjas(const cv::Mat& bgr, const std::vector<cv
         cv::Rect caja((int)std::lround(cx - ancho * 0.5), base - alto, ancho, alto);
         caja &= cuadro;
         if (caja.area() <= 0) continue;
+        // Si la IA ya tiene practicamente esa caja, no es un pino nuevo.
+        bool repetida = false;
+        for (const cv::Rect& c : cajasIA) {
+            const double inter = (caja & c).area();
+            if (inter / (double)(caja.area() + c.area() - inter) > 0.45) repetida = true;
+        }
+        if (repetida) continue;
         res.cajasNuevas.push_back(caja);
         ++total;
     }

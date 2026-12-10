@@ -491,6 +491,10 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
                            (estado.ultimoTiro >= 0
                                 ? std::to_string(estado.ultimoTiro) + " pinos caidos"
                                 : "-");
+    if (!estado.camaraBN)
+        infoTiro += "   | franjas: " + std::to_string(estado.cuellos.size()) + " cuellos, " +
+                    std::to_string(estado.cuellosConfirmados) + " con IA, +" +
+                    std::to_string(estado.cajasFranja.size());
     std::string infoIA = "IA: " + std::to_string(estado.msIA) + " ms (" +
                          std::to_string((int)(1000.0 / std::max(0.01, estado.msIA))) +
                          " FPS) | " + dispositivo;
@@ -549,6 +553,21 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
         cv::putText(lienzoCam_, "BARRA DETECTADA: cambio de tiro",
                     cv::Point(xTexto, yTexto + 5 * dyLinea), cv::FONT_HERSHEY_SIMPLEX,
                     0.8, cv::Scalar(0, 0, 255), 2);
+    }
+
+    // Luz azul: cuellos (pares de franjas rojas) en amarillo fino y pinos
+    // agregados por franjas en naranja, para ver en pista que encuentra.
+    auto aVista = [&](const cv::Rect& r) {
+        return cv::Rect((int)(r.x * sx) + dxVista, (int)(r.y * sy) + dyVista,
+                        (int)(r.width * sx), (int)(r.height * sy));
+    };
+    for (const cv::Rect& c : estado.cuellos)
+        cv::rectangle(lienzoCam_, aVista(c), cv::Scalar(0, 255, 255), 1);
+    for (const cv::Rect& c : estado.cajasFranja) {
+        const cv::Rect v = aVista(c);
+        cv::rectangle(lienzoCam_, v, cv::Scalar(0, 140, 255), 2);
+        cv::putText(lienzoCam_, "Franja", cv::Point(v.x, v.y + v.height + 22),
+                    cv::FONT_HERSHEY_SIMPLEX, fEtiquetaValidando, cv::Scalar(0, 140, 255), 2);
     }
 
     for (const Deteccion& d : detecciones) {

@@ -35,7 +35,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         if (d.width <= 0 || d.height <= 0) continue;
         bool repetida = false;
         for (cv::Rect& c : cajas) {
-            if (!mismoPino(c, d)) continue;
+            if (!mismo(c, d)) continue;
             if (areaDe(d) > areaDe(c)) c = d;
             repetida = true;
             break;
@@ -49,7 +49,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         fusionCuadro = false;
         for (size_t i = 0; i < cajas.size() && !fusionCuadro; ++i) {
             for (size_t j = i + 1; j < cajas.size(); ++j) {
-                if (!mismoPino(cajas[i], cajas[j])) continue;
+                if (!mismo(cajas[i], cajas[j])) continue;
                 if (areaDe(cajas[j]) > areaDe(cajas[i])) cajas[i] = cajas[j];
                 cajas.erase(cajas.begin() + (std::ptrdiff_t)j);
                 fusionCuadro = true;
@@ -71,7 +71,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         for (size_t di = 0; di < cajas.size(); ++di) {
             const double dist = cv::norm(centro(p.box) - centro(cajas[di]));
             const double solape = iou(p.box, cajas[di]);
-            if (solape >= 0.10 || dist <= limite || mismoPino(p.box, cajas[di]))
+            if (solape >= 0.10 || dist <= limite || mismo(p.box, cajas[di]))
                 pares.push_back({dist - 300.0 * solape, (int)pi, (int)di});
         }
     }
@@ -118,7 +118,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
             if (detUsada[i]) continue;
             bool duplicado = false;
             for (const Pino& p : pines_) {
-                if (mismoPino(p.box, cajas[i])) { duplicado = true; break; }
+                if (mismo(p.box, cajas[i])) { duplicado = true; break; }
             }
             if (duplicado) continue;
             if ((int)pines_.size() >= MAX_PINOS) break;   // ya estan los 10
@@ -141,7 +141,7 @@ int ValidadorPinos::actualizar(const std::vector<cv::Rect>& detecciones, int64_t
         fusionado = false;
         for (size_t i = 0; i < pines_.size() && !fusionado; ++i) {
             for (size_t j = i + 1; j < pines_.size(); ++j) {
-                if (!mismoPino(pines_[i].box, pines_[j].box)) continue;
+                if (!mismo(pines_[i].box, pines_[j].box)) continue;
 
                 const Pino& a = pines_[i];
                 const Pino& b = pines_[j];
@@ -225,6 +225,15 @@ double ValidadorPinos::contencion(const cv::Rect& a, const cv::Rect& b) {
     const double inter = (double)(x2 - x1) * (double)(y2 - y1);
     const int menor = std::min(areaDe(a), areaDe(b));
     return menor > 0 ? inter / menor : 0.0;
+}
+
+bool ValidadorPinos::mismo(const cv::Rect& a, const cv::Rect& b) const {
+    // Una caja creada por las franjas rojas es un pino con su propio cuello:
+    // nunca se fusiona con otra (p. ej. el 5 detras del 1 parece la mitad
+    // de arriba del 1).
+    for (const cv::Rect& r : protegidas_)
+        if (r == a || r == b) return false;
+    return mismoPino(a, b);
 }
 
 bool ValidadorPinos::mismoPino(const cv::Rect& a, const cv::Rect& b) {

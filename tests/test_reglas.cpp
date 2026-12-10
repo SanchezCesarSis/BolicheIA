@@ -13,6 +13,7 @@
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
 #include "vision/franjas_pinos.h"
+#include "vision/validador_pinos.h"
 #include "marcador.h"
 #include "vision/seguimiento_tiros.h"
 #include "vision/verificador_acomodo.h"
@@ -1080,6 +1081,21 @@ void pruebasFranjas() {
     std::vector<cv::Rect> pocas = {cajaDe(cuellos[0]), cajaDe(cuellos[9])};
     comprobar(pinosPorFranjas(img, pocas, 10).cajasNuevas.empty(),
               "franjas: sin 3 cuellos de referencia no inventa pinos", "");
+
+    // El 5 detras del 1: su caja (por franjas) parece la mitad de arriba del
+    // 1 y el validador las fusionaba. Protegida, cuenta como pino aparte.
+    {
+        const cv::Rect uno(612, 387, 146, 333), detras(637, 280, 85, 269);
+        ValidadorPinos sin, con;
+        con.protegerCajas({detras});
+        int nSin = 0, nCon = 0;
+        for (int64_t t = 0; t < 3000; t += 33) {
+            nSin = sin.actualizar({uno, detras}, t, false);
+            nCon = con.actualizar({uno, detras}, t, false);
+        }
+        comprobar(nSin == 1 && nCon == 2, "franjas: el pino detras del 1 no se fusiona con el 1",
+                  "sin=" + std::to_string(nSin) + " con=" + std::to_string(nCon));
+    }
 
     // Pinos caidos: no hay pares de franjas horizontales -> nada nuevo.
     const cv::Mat vacio = cuadroAzul({}, w, true);

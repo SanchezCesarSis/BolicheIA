@@ -40,6 +40,10 @@ public:
     int actualizar(const std::vector<cv::Rect>& detecciones, int64_t ahoraMs,
                    bool pausar = false);
 
+    // Cajas del cuadro que salen de las franjas rojas (luz azul): no se
+    // fusionan con otras cajas. Se fija antes de actualizar() en cada cuadro.
+    void protegerCajas(const std::vector<cv::Rect>& cajas) { protegidas_ = cajas; }
+
     // Pinos validados (0.5 s) que siguen en pie
     int enPie() const;
 
@@ -76,6 +80,7 @@ private:
     // unen; dos pinos vecinos de distinta profundidad (uno mas alto y mucho
     // mas estrecho) no.
     static bool mismoPino(const cv::Rect& a, const cv::Rect& b);
+    bool mismo(const cv::Rect& a, const cv::Rect& b) const;
 
     // Suma el tiempo real transcurrido desde la ultima vista. Si el hueco es
     // grande (el pino desaparecio) se reinicia: no se valida un pino sumando
@@ -83,5 +88,6 @@ private:
     static void sumarPresencia(Pino& p, int64_t ahoraMs);
 
     std::vector<Pino> pines_;
+    std::vector<cv::Rect> protegidas_;
     int64_t ultimaVistaGlobalMs_ = 0;   // ultima vez que se vio cualquier pino
 };

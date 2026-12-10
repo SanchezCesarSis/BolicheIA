@@ -66,6 +66,10 @@ struct EstadoVista {
     bool pausaMaquina = false;
     bool luzAzul = false;
     bool camaraBN = false;  // luz blanca: camara en blanco y negro
+    // Luz azul: franjas rojas (diagnostico en la vista de la camara)
+    std::vector<cv::Rect> cuellos;      // pares de franjas encontrados
+    std::vector<cv::Rect> cajasFranja;  // pinos agregados por franjas
+    int cuellosConfirmados = 0;         // cuellos dentro de cajas de la IA
     std::string alerta;   // aviso al operador (vacio = sin aviso)
     AvisoPista aviso;     // esperar / tirar (tambien en el tablero)
 };
