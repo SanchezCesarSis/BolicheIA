@@ -23,6 +23,17 @@ RepartoPantallas repartirPantallas();
 // nombre de cada uno. ESC cancela y juega con 4 jugadores por defecto.
 std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor);
 
+// Switch de la luz de la pista al arrancar (despues de cargar modelo y
+// camara): BLANCA o AZUL. Flechas / A / B / TAB cambian, ENTER confirma.
+// Devuelve true si se eligio AZUL.
+bool pedirLuzPista(const cv::Rect& monitor);
+
+// Ventana que pide un texto oculto con asteriscos (la contrasena).
+// Devuelve false si se cancelo con ESC. 'error' se muestra en rojo.
+bool pedirTextoOculto(const cv::Rect& monitor, const std::string& titulo,
+                      const std::string& pregunta, const std::string& error,
+                      std::string& salida);
+
 // Estado que la aplicacion entrega a la ventana de la camara para el HUD.
 // Aviso para los jugadores: cuando esperar y cuando tirar, mas el resultado
 // de cada tiro, la revision de un tiro dudoso y la confirmacion de R / ESC.

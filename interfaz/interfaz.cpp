@@ -301,6 +301,134 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
     return nombres;
 }
 
+namespace {
+// Colores de las ventanas de inicio (mismos que la configuracion).
+const cv::Scalar V_FONDO(120, 24, 24);
+const cv::Scalar V_CABECERA(220, 52, 52);
+const cv::Scalar V_CAJA(90, 20, 20);
+const cv::Scalar V_CAJA_BORDE(220, 130, 130);
+const cv::Scalar V_MARCO(240, 150, 150);
+const cv::Scalar V_TEXTO(255, 255, 255);
+const cv::Scalar V_TEXTO_SUAVE(255, 200, 200);
+const cv::Scalar V_ACENTO(0, 251, 161);
+const cv::Scalar V_AVISO(224, 60, 60);
+
+void abrirVentanaCentrada(const std::string& nombre, const cv::Rect& monitor, int w, int h) {
+    cv::namedWindow(nombre, cv::WINDOW_NORMAL);
+    cv::resizeWindow(nombre, w, h);
+    cv::moveWindow(nombre, monitor.x + (monitor.width - w) / 2,
+                   monitor.y + (monitor.height - h) / 2);
+    try {
+        cv::setWindowProperty(nombre, cv::WND_PROP_TOPMOST, 1);
+    } catch (const cv::Exception&) {
+    }
+#ifdef _WIN32
+    const std::wstring ancho(nombre.begin(), nombre.end());
+    HWND h_ = FindWindowW(nullptr, ancho.c_str());
+    if (h_) SetForegroundWindow(h_);
+#endif
+}
+
+cv::Mat lienzoVentana(int w, int h, const std::string& titulo) {
+    cv::Mat lienzo(h, w, CV_8UC3, V_FONDO);
+    cv::rectangle(lienzo, cv::Rect(2, 2, w - 4, h - 4), V_MARCO, 2);
+    cv::rectangle(lienzo, cv::Rect(20, 20, w - 40, 48), V_CABECERA, cv::FILLED);
+    cv::putText(lienzo, titulo, cv::Point(36, 52), cv::FONT_HERSHEY_SIMPLEX, 0.62, V_TEXTO, 1,
+                cv::LINE_AA);
+    return lienzo;
+}
+}  // namespace
+
+bool pedirLuzPista(const cv::Rect& monitor) {
+    const std::string VENTANA = "Luz de la pista - Boliche IA";
+    const int W = 900, H = 340;
+    abrirVentanaCentrada(VENTANA, monitor, W, H);
+
+    bool azul = false;  // arranca en BLANCA (la que ya funciona)
+    while (true) {
+        cv::Mat lienzo = lienzoVentana(W, H, "LUZ DE LA PISTA");
+        cv::putText(lienzo, "Que luz tiene la pista?", cv::Point(40, 120),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.85, V_TEXTO, 2, cv::LINE_AA);
+
+        // Switch de dos posiciones: la elegida va rellena.
+        const cv::Rect opBlanca(60, 150, 370, 100);
+        const cv::Rect opAzul(470, 150, 370, 100);
+        auto opcion = [&](const cv::Rect& r, const std::string& txt, bool activa,
+                          const cv::Scalar& relleno, const cv::Scalar& colorTxt) {
+            cv::rectangle(lienzo, r, activa ? relleno : V_CAJA, cv::FILLED);
+            cv::rectangle(lienzo, r, activa ? V_ACENTO : V_CAJA_BORDE, activa ? 5 : 2);
+            int base = 0;
+            const cv::Size t = cv::getTextSize(txt, cv::FONT_HERSHEY_DUPLEX, 1.4, 3, &base);
+            cv::putText(lienzo, txt,
+                        cv::Point(r.x + (r.width - t.width) / 2, r.y + (r.height + t.height) / 2),
+                        cv::FONT_HERSHEY_DUPLEX, 1.4, activa ? colorTxt : V_TEXTO_SUAVE, 3,
+                        cv::LINE_AA);
+        };
+        opcion(opBlanca, "BLANCA", !azul, cv::Scalar(245, 245, 245), cv::Scalar(40, 40, 40));
+        opcion(opAzul, "AZUL", azul, cv::Scalar(200, 90, 20), V_TEXTO);
+
+        cv::putText(lienzo,
+                    azul ? "Camara a color" : "Camara en blanco y negro (como siempre)",
+                    cv::Point(60, 285), cv::FONT_HERSHEY_SIMPLEX, 0.6, V_TEXTO, 1, cv::LINE_AA);
+        cv::putText(lienzo, "FLECHAS / B / A: cambiar     ENTER: confirmar", cv::Point(60, 318),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.55, V_TEXTO_SUAVE, 1, cv::LINE_AA);
+        cv::imshow(VENTANA, lienzo);
+
+        const int t = cv::waitKeyEx(30);
+        if (t < 0) continue;
+        if (t == 13 || t == 10) break;
+        const int k = t & 0xFFFF;
+        if (t == 2424832 || k == 'b' || k == 'B') azul = false;        // izquierda
+        else if (t == 2555904 || k == 'a' || k == 'A') azul = true;    // derecha
+        else if (t == 2490368 || t == 2621440 || k == 9) azul = !azul; // arriba/abajo/TAB
+    }
+    cv::destroyWindow(VENTANA);
+    std::cout << "Luz de la pista: " << (azul ? "AZUL (camara a color)" : "BLANCA (camara B/N)")
+              << std::endl;
+    return azul;
+}
+
+bool pedirTextoOculto(const cv::Rect& monitor, const std::string& titulo,
+                      const std::string& pregunta, const std::string& error,
+                      std::string& salida) {
+    const std::string VENTANA = "Contrasena - Boliche IA";
+    const int W = 760, H = 300;
+    abrirVentanaCentrada(VENTANA, monitor, W, H);
+    salida.clear();
+    bool aceptado = false;
+    while (true) {
+        cv::Mat lienzo = lienzoVentana(W, H, titulo);
+        cv::putText(lienzo, pregunta, cv::Point(40, 115), cv::FONT_HERSHEY_SIMPLEX, 0.8, V_TEXTO,
+                    2, cv::LINE_AA);
+        cv::rectangle(lienzo, cv::Rect(38, 140, W - 76, 58), V_CAJA, cv::FILLED);
+        cv::rectangle(lienzo, cv::Rect(38, 140, W - 76, 58), V_CAJA_BORDE, 2);
+        cv::putText(lienzo, std::string(salida.size(), '*') + "|", cv::Point(54, 182),
+                    cv::FONT_HERSHEY_SIMPLEX, 1.0, V_ACENTO, 2, cv::LINE_AA);
+        if (!error.empty())
+            cv::putText(lienzo, error, cv::Point(40, 232), cv::FONT_HERSHEY_SIMPLEX, 0.65,
+                        V_AVISO, 2, cv::LINE_AA);
+        cv::putText(lienzo, "ENTER: aceptar    BACKSPACE: borrar    ESC: cancelar",
+                    cv::Point(40, 272), cv::FONT_HERSHEY_SIMPLEX, 0.55, V_TEXTO_SUAVE, 1,
+                    cv::LINE_AA);
+        cv::imshow(VENTANA, lienzo);
+
+        const int t = cv::waitKey(30);
+        if (t < 0) continue;
+        if (t == 27) break;
+        if (t == 13 || t == 10) {
+            aceptado = true;
+            break;
+        }
+        if (t == 8 || t == 127) {
+            if (!salida.empty()) salida.pop_back();
+        } else if (t > ' ' && t <= '~' && salida.size() < 20) {
+            salida += (char)t;
+        }
+    }
+    cv::destroyWindow(VENTANA);
+    return aceptado;
+}
+
 void VentanasJuego::crear(const RepartoPantallas& reparto) {
     anchoTab_ = reparto.monitorTablero.width;
     altoTab_ = reparto.monitorTablero.height;
@@ -494,7 +622,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     std::string infoIA = "IA: " + std::to_string(estado.msIA) + " ms (" +
                          std::to_string((int)(1000.0 / std::max(0.01, estado.msIA))) +
                          " FPS) | " + dispositivo;
-    if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) infoIA += " | B/N ON (morfologia)";
+    infoIA += camaraEnBlancoYNegro ? " | LUZ BLANCA: B/N ON (morfologia)" : " | LUZ AZUL: COLOR";
     if (realceVista) infoIA += " | luz azul: vista realzada";
 
     cv::Rect franja(0, 0, ANCHO_CAMARA, estado.alerta.empty() ? 304 : 348);
@@ -577,7 +705,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
                      (int)(barraDetectada.width * sx),
                      (int)(barraDetectada.height * sy));
         cv::rectangle(lienzoCam_, box, cv::Scalar(0, 0, 255), 3);
-        const std::string etiquetaBarra = CAMARA_SIEMPRE_BLANCO_Y_NEGRO
+        const std::string etiquetaBarra = camaraEnBlancoYNegro
                                               ? "Barra Barredora (B/N)"
                                               : "Barra Barredora (color)";
         cv::putText(lienzoCam_, etiquetaBarra,

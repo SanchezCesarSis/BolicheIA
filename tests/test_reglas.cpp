@@ -9,6 +9,7 @@
 
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
+#include "interfaz/clave_correccion.h"
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
 #include "marcador.h"
@@ -16,6 +17,9 @@
 #include "vision/verificador_acomodo.h"
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -968,7 +972,50 @@ void pruebasRepetirTiro() {
     }
 }
 
+// ------------------------------------------------------------------
+// Contrasena de correcciones
+// ------------------------------------------------------------------
+void pruebasClave() {
+    const std::string ruta = "clave_prueba_tmp.dat";
+    std::filesystem::remove(ruta);
+    using R = ClaveCorreccion::Resultado;
+    {
+        ClaveCorreccion c(ruta);
+        comprobar(c.esInicial(), "clave: sin archivo", "manda la inicial");
+        comprobar(c.verificar("CDV2000", 0) == R::CORRECTA, "clave: inicial CDV2000", "correcta");
+        comprobar(c.verificar("cdv2000", 0) == R::INCORRECTA, "clave: distingue mayusculas", "");
+        comprobar(c.verificar("x", 0) == R::INCORRECTA && c.intentosRestantes() == 1,
+                  "clave: 2 fallos", "queda 1 intento");
+        comprobar(c.verificar("y", 1000) == R::BLOQUEADA, "clave: 3er fallo", "bloquea");
+        comprobar(c.verificar("CDV2000", 20000) == R::BLOQUEADA,
+                  "clave: bloqueada 30 s", "ni la buena entra");
+        comprobar(c.verificar("CDV2000", 31001) == R::CORRECTA, "clave: tras 30 s", "vuelve");
+        std::string err;
+        comprobar(!c.cambiar("abc", err), "clave: muy corta", err);
+        comprobar(!c.cambiar("con espacio", err), "clave: con espacio", err);
+        comprobar(c.cambiar("Pista#7", err), "clave: cambiar", "Pista#7");
+        comprobar(c.verificar("CDV2000", 40000) == R::INCORRECTA, "clave: la vieja ya no", "");
+        comprobar(c.verificar("Pista#7", 40000) == R::CORRECTA, "clave: la nueva si", "");
+    }
+    {
+        ClaveCorreccion c(ruta);
+        comprobar(!c.esInicial() && c.verificar("Pista#7", 0) == R::CORRECTA,
+                  "clave: se guarda al cerrar", "archivo");
+        std::ifstream f(ruta);
+        std::string contenido((std::istreambuf_iterator<char>(f)), {});
+        comprobar(contenido.find("Pista#7") == std::string::npos, "clave: archivo sin texto",
+                  "solo huella");
+    }
+    std::filesystem::remove(ruta);
+    {
+        ClaveCorreccion c(ruta);
+        comprobar(c.esInicial() && c.verificar("CDV2000", 0) == R::CORRECTA,
+                  "clave: borrar archivo", "vuelve CDV2000");
+    }
+}
+
 int main() {
+    pruebasClave();
     pruebasRepetirTiro();
     pruebasSeguimiento();
     pruebasCasosLimite();

@@ -2,6 +2,7 @@
 
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
+#include "interfaz/clave_correccion.h"
 #include "interfaz/interfaz.h"
 #include "interfaz/tablero.h"
 #include "marcador.h"
@@ -454,6 +455,25 @@ void procesarVideo() {
     int64_t ultimoIntento = 0;
 
     // ------------------------------------------------------------------
+    // Luz de la pista (switch de inicio, ya cargados modelo y camara).
+    // BLANCA = camara B/N como siempre; AZUL = camara a color con la
+    // correccion de luz azul siempre activa.
+    // ------------------------------------------------------------------
+    luzPistaAzul = pedirLuzPista(reparto.monitorCamara);
+    camaraEnBlancoYNegro = luzPistaAzul ? false : CAMARA_SIEMPRE_BLANCO_Y_NEGRO;
+    if (luzPistaAzul) {
+        if (const char* env = std::getenv("BOLICHEIA_UMBRAL_PINO_AZUL")) {
+            try {
+                const float u = std::stof(env);
+                if (u > 0.0f && u < 1.0f) detector.setUmbralBoloAzul(u);
+            } catch (const std::exception&) {
+            }
+        }
+        std::cout << "Luz AZUL: camara a color, umbral de pinos "
+                  << detector.umbralBoloAzul() << std::endl;
+    }
+
+    // ------------------------------------------------------------------
     // Captura de depuracion: se activa con la variable de entorno
     // BOLICHEIA_DEBUG=1. Guarda en la carpeta "depuracion" los cuadros del
     // tiro y del barrido (con 60 cuadros de pre-roll) para poder ajustar la
@@ -507,6 +527,66 @@ void procesarVideo() {
     // Tecla C: corregir el ultimo tiro registrado. Tras C se espera el valor
     // (0-9 o T = 10). ESC cancela la correccion (no cierra la app).
     bool modoCorreccion = false;
+
+    // Contrasena de las teclas que cambian la puntuacion (C, Z, T, 0-9, R)
+    // y cambio de contrasena con K. Se pide en cada accion.
+    ClaveCorreccion clave;
+    std::cout << "Contrasena de correcciones: "
+              << (clave.esInicial() ? "la inicial" : "personalizada (" + std::string(ARCHIVO_CLAVE) + ")")
+              << std::endl;
+    auto autorizar = [&](const std::string& accion) -> bool {
+        std::string error;
+        while (true) {
+            if (clave.bloqueada(ahoraMs())) {
+                alertaHUD = "Contrasena bloqueada: espera " +
+                            std::to_string(clave.segundosBloqueo(ahoraMs())) + " s";
+                std::cout << alertaHUD << std::endl;
+                return false;
+            }
+            std::string intento;
+            if (!pedirTextoOculto(reparto.monitorCamara, "CONTRASENA - " + accion,
+                                  "Escribe la contrasena:", error, intento)) {
+                alertaHUD = accion + ": cancelado";
+                std::cout << alertaHUD << std::endl;
+                return false;
+            }
+            switch (clave.verificar(intento, ahoraMs())) {
+                case ClaveCorreccion::Resultado::CORRECTA:
+                    return true;
+                case ClaveCorreccion::Resultado::INCORRECTA:
+                    error = "Contrasena incorrecta. Quedan " +
+                            std::to_string(clave.intentosRestantes()) + " intento(s).";
+                    break;
+                case ClaveCorreccion::Resultado::BLOQUEADA:
+                    alertaHUD = "3 intentos fallidos: correcciones bloqueadas " +
+                                std::to_string(CLAVE_MS_BLOQUEO / 1000) + " s";
+                    std::cout << alertaHUD << std::endl;
+                    return false;
+            }
+        }
+    };
+    auto cambiarClave = [&]() {
+        if (!autorizar("CAMBIAR CONTRASENA")) return;
+        std::string error;
+        while (true) {
+            std::string nueva, repetida;
+            if (!pedirTextoOculto(reparto.monitorCamara, "CAMBIAR CONTRASENA",
+                                  "Contrasena nueva:", error, nueva) ||
+                !pedirTextoOculto(reparto.monitorCamara, "CAMBIAR CONTRASENA",
+                                  "Repite la contrasena nueva:", "", repetida)) {
+                alertaHUD = "Cambio de contrasena cancelado";
+                break;
+            }
+            if (nueva != repetida) {
+                error = "No coinciden. Escribela otra vez.";
+                continue;
+            }
+            if (!clave.cambiar(nueva, error)) continue;
+            alertaHUD = "Contrasena cambiada";
+            break;
+        }
+        std::cout << alertaHUD << std::endl;
+    };
     int64_t correccionDesdeMs = 0;
 
     // Aviso grande para los jugadores (ESPERE / TU TURNO / TIRO EN CURSO).
@@ -628,20 +708,12 @@ void procesarVideo() {
         // El driver puede cambiar el formato al reiniciar: se asegura CV_8UC3
         if (frame.type() != CV_8UC3) frame.convertTo(frame, CV_8UC3);
 
-        // Luz azul de la pista: se mide sobre el cuadro A COLOR, antes de
-        // pasarlo a blanco y negro. En gris los tres canales quedan iguales
-        // y el tinte azul ya no se puede detectar, por eso el realce del
-        // detector y de la vista nunca se activaba.
-        bool luzAzulPista = false;
-        if (frame.channels() == 3) {
-            const cv::Scalar m = cv::mean(frame);
-            const double b = m[0], g = m[1], r = m[2];
-            const double rg = (g + r) * 0.5;
-            luzAzulPista = (b > 1.12 * std::max(1.0, rg)) && (b - rg > 6.0);
-        }
+        // Luz azul de la pista: la decide el switch de inicio (antes se
+        // adivinaba midiendo el tinte del cuadro). BLANCA = nunca, AZUL = siempre.
+        const bool luzAzulPista = luzPistaAzul;
 
-        // Filtro permanente: la camara trabaja siempre en blanco y negro
-        if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
+        // Luz BLANCA: la camara trabaja en blanco y negro (como siempre)
+        if (camaraEnBlancoYNegro) {
             cv::cvtColor(frame, frame, cv::COLOR_BGR2GRAY);
             cv::cvtColor(frame, frame, cv::COLOR_GRAY2BGR);
         }
@@ -657,8 +729,10 @@ void procesarVideo() {
             // La correccion se aplica sobre la imagen ya reducida al tamano de
             // entrada del modelo: mismo resultado con mucho menos coste.
             cv::resize(frame, frameReducida, cv::Size(ANCHO, ALTO), 0, 0, cv::INTER_LINEAR);
-            const InfoGris info = analizarGris(frameReducida, CAMARA_SIEMPRE_BLANCO_Y_NEGRO);
+            const InfoGris info = analizarGris(frameReducida, camaraEnBlancoYNegro);
             frameIA = prepararParaIA(frameReducida, luzAzul, luzAzulPista);
+            // Luz AZUL elegida: el detector usa siempre los umbrales de luz azul.
+            if (luzPistaAzul) luzAzul = true;
 
             // Barra barredora por movimiento entre cuadros. Con la camara en
             // blanco y negro es la unica senal fiable: la IA confunde la
@@ -710,7 +784,8 @@ void procesarVideo() {
             // La barra real es azul con rayas magenta: si la IA no la ve,
             // se busca su firma de color en la imagen real. Con la camara en
             // blanco y negro esa firma no existe: manda el movimiento.
-            if (!hayBarra && !CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
+            // Con luz azul el fondo enciende la firma de "cuerpo azul": apagada.
+            if (!hayBarra && !camaraEnBlancoYNegro && !luzPistaAzul) {
                 cv::Rect barraColor;
                 if (detectarBarra(frameReducida, barraColor, info)) {
                     hayBarra = true;
@@ -1091,8 +1166,12 @@ void procesarVideo() {
 
         if (tecla == 27) { salir = true; break; } // ESC (confirmado) para salir
 
-        if (tecla == 'c' || tecla == 'C') {
-            if (juego.hayUltimoTiro()) {
+        if (tecla == 'k' || tecla == 'K') {
+            cambiarClave();
+        } else if (tecla == 'c' || tecla == 'C') {
+            if (juego.hayUltimoTiro() && !autorizar("CORREGIR TIRO")) {
+                // sin contrasena no se corrige (el aviso ya esta en alertaHUD)
+            } else if (juego.hayUltimoTiro()) {
                 modoCorreccion = true;
                 correccionDesdeMs = ahoraMs();
                 const Jugador& j = juego.jugadores()[juego.ultimoJugador()];
@@ -1110,6 +1189,7 @@ void procesarVideo() {
             // Repetir tiro: borra el ultimo tiro registrado (p. ej. un 0
             // fantasma) y el turno vuelve a ese jugador y tiro.
             std::string mensaje;
+            if (!autorizar("REPETIR TIRO")) continue;
             if (juego.deshacerUltimoTiro(mensaje)) {
                 const Jugador& j = juego.jugadorActual();
                 if (j.numeroTiro() == 2) {
@@ -1132,6 +1212,7 @@ void procesarVideo() {
             alertaHUD = mensaje;
             std::cout << mensaje << std::endl;
         } else if (tecla == 'r' || tecla == 'R') {
+            if (!autorizar("REINICIAR PARTIDA")) continue;
             juego.reiniciar(nombres);
             seguimiento.reiniciar();
             ignorarPinosHastaMs = 0;
@@ -1165,6 +1246,7 @@ void procesarVideo() {
                           << juego.jugadorActual().nombre << std::endl;
             }
         } else if (tecla == 't' || tecla == 'T') {
+            if (!autorizar("TIRO MANUAL (STRIKE)")) continue;
             std::string mensaje;
             if (registrarConCache(juego, cache, 10, true, mensaje)) {
                 ultimoTiro = 10;
@@ -1178,6 +1260,7 @@ void procesarVideo() {
             }
             std::cout << "Tiro manual (strike): " << mensaje << std::endl;
         } else if (tecla >= '0' && tecla <= '9') {
+            if (!autorizar("TIRO MANUAL (" + std::string(1, (char)tecla) + ")")) continue;
             std::string mensaje;
             if (registrarConCache(juego, cache, tecla - '0', true, mensaje)) {
                 ultimoTiro = tecla - '0';

@@ -26,6 +26,16 @@ inline constexpr float UMBRAL_BARRA = 0.45f;
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
 
+// Luz de la pista elegida al arrancar (switch BLANCA / AZUL, 10/12/2026):
+// - BLANCA: camara en blanco y negro (CAMARA_SIEMPRE_BLANCO_Y_NEGRO), igual
+//   que siempre; no se intenta adivinar luz azul.
+// - AZUL: camara a color, correccion de luz azul siempre activa y umbral de
+//   pinos con luz azul (UMBRAL_BOLO_AZUL, env BOLICHEIA_UMBRAL_PINO_AZUL).
+// Se fijan una vez al arrancar, antes del primer cuadro.
+inline bool luzPistaAzul = false;
+inline bool camaraEnBlancoYNegro = CAMARA_SIEMPRE_BLANCO_Y_NEGRO;
+inline constexpr float UMBRAL_BOLO_AZUL = 0.32f;
+
 // Diagrama de pinos del tablero (orientacion de la camara respecto al rack):
 // - MAPA_PINOS_ATRAS_ARRIBA: true si la fila de atras (7-8-9-10) se ve ARRIBA
 //   en la imagen (camara de frente al rack, como el jugador).

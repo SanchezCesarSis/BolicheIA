@@ -145,7 +145,11 @@ void dibujarPuesto(cv::Mat& img, int puesto, cv::Point centro, int radio, bool a
                std::max(1, gt / 2), cv::LINE_AA);
 }
 
-// Triangulo de pinos visto desde el jugador: 7 8 9 10 arriba, el 1 al frente.
+// Triangulo de pinos visto desde el jugador, numerado como la placa del
+// foso: 7 8 9 10 arriba, 4 5 6, 2 3 y el 1 al frente. En pie = circulo rojo
+// relleno con el numero en blanco (como la placa); caido = solo el contorno.
+const cv::Scalar ROJO_PINO(80, 70, 200);
+
 void dibujarDiagrama(cv::Mat& img, const DatosTablero& d, cv::Point centro, int radio) {
     const int dx = (int)std::lround(radio * 2.6);
     const int dy = (int)std::lround(radio * 2.3);
@@ -153,20 +157,31 @@ void dibujarDiagrama(cv::Mat& img, const DatosTablero& d, cv::Point centro, int 
     const int tam[4] = {4, 3, 2, 1};
     const int y0 = centro.y - (int)std::lround(1.5 * dy);
     const int g = std::max(2, radio / 5);
+    // Misma escala para todos los numeros: la que hace caber "10".
+    const double eNum = escalaQueCabe("10", F_NEGRITA, (int)std::lround(radio * 1.3),
+                                      (int)std::lround(radio * 0.9));
+    const int gNum = std::max(1, (int)std::lround(eNum * 1.5));
     for (int f = 0; f < 4; ++f) {
         const int y = y0 + f * dy;
         const int xIni = centro.x - (tam[f] - 1) * dx / 2;
         for (int k = 0; k < tam[f]; ++k) {
+            const int pino = filas[f][k];
             const cv::Point c(xIni + k * dx, y);
-            const int est = d.mapaListo ? d.pinos[filas[f][k] - 1] : -1;
+            const int est = d.mapaListo ? d.pinos[pino - 1] : -1;
+            cv::Scalar colorNum = TEXTO;
             if (est == 1) {
-                cv::circle(img, c, radio, TEXTO, cv::FILLED, cv::LINE_AA);
-                cv::circle(img, c, radio, LIMA, g, cv::LINE_AA);
+                cv::circle(img, c, radio, ROJO_PINO, cv::FILLED, cv::LINE_AA);
+                cv::circle(img, c, radio, TEXTO, std::max(1, g / 2), cv::LINE_AA);
             } else if (est == 0) {
+                cv::circle(img, c, radio, OSCURO, cv::FILLED, cv::LINE_AA);
                 cv::circle(img, c, radio, LINEA, std::max(1, g / 2), cv::LINE_AA);
+                colorNum = LINEA;
             } else {
                 cv::circle(img, c, radio, TEXTO_APAGADO, std::max(1, g / 2), cv::LINE_AA);
+                colorNum = TEXTO_APAGADO;
             }
+            const cv::Rect area(c.x - radio, c.y - radio, radio * 2, radio * 2);
+            textoCentrado(img, std::to_string(pino), area, F_NEGRITA, eNum, colorNum, gNum);
         }
     }
 }
@@ -425,7 +440,8 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
     cv::rectangle(lienzo, pie, CABECERA_TABLA, cv::FILLED);
     cv::rectangle(lienzo, pie, LINEA, px(2));
     {
-        const int radio = px(15);
+        // El triangulo (8.9 radios de alto) ocupa casi todo el pie.
+        const int radio = std::max(px(12), std::min(px(19), (int)(pie.height / 9.6)));
         const cv::Point centro(W / 2, pie.y + pie.height / 2);
         dibujarDiagrama(lienzo, d, centro, radio);
         const int yc = centro.y + px(14);

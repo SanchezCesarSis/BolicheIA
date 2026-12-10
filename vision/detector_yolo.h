@@ -1,5 +1,6 @@
 #pragma once
 
+#include "configuracion.h"
 #include "vision/tipos.h"
 
 #include <onnxruntime_cxx_api.h>
@@ -29,6 +30,9 @@ public:
     // configuracion.h. Sirve para medir cuanto margen tiene la deteccion.
     void setUmbralBola(float umbral) { umbralBola_ = umbral; }
     float umbralBola() const { return umbralBola_; }
+    // Umbral de pinos cuando hay luz azul (modo AZUL del switch de inicio).
+    void setUmbralBoloAzul(float umbral) { umbralBoloAzul_ = umbral; }
+    float umbralBoloAzul() const { return umbralBoloAzul_; }
 
 private:
     Ort::Env env_;
@@ -43,4 +47,5 @@ private:
     double ultimoMs_ = 0.0;
     std::string dispositivo_ = "CPU";
     float umbralBola_ = 0.0f;
+    float umbralBoloAzul_ = UMBRAL_BOLO_AZUL;
 };

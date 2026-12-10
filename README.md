@@ -45,18 +45,31 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 3. Se carga el modelo ONNX y se conecta la cámara.
 4. Si la cámara no está disponible, la app **no se cierra**: muestra un aviso y reintenta
    cada 2 s.
+5. **Luz de la pista** (rama `version-alternativa`): switch **BLANCA / AZUL** (flechas, `B`/`A`
+   o `TAB`; `Enter` confirma).
+   - BLANCA: cámara en blanco y negro, igual que siempre; no se intenta adivinar luz azul.
+   - AZUL: cámara **a color**, corrección de luz azul siempre activa, umbral de pinos
+     `UMBRAL_BOLO_AZUL` 0.32 (env `BOLICHEIA_UMBRAL_PINO_AZUL`), barra por firma de color
+     apagada (el fondo azul la confunde; la barra sale por movimiento + IA).
 
 ### Controles
 
 | Tecla | Acción |
 |---|---|
 | `ESC` `ESC` | Salir (doble pulsación en 3 s; la primera solo avisa) |
+| `K` | Cambiar la contraseña de correcciones (pide la actual y la nueva dos veces) |
 | `R` `R` | Reiniciar la partida con los mismos jugadores (doble pulsación en 3 s) |
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
 | `Z` | **Repetir tiro:** borra el último tiro registrado (p. ej. un 0 fantasma) y el turno vuelve a ese jugador y tiro. Se puede pulsar varias veces para borrar más tiros hacia atrás |
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
+
+**Contraseña de correcciones** (`version-alternativa`): `C`, `Z`, `T`, `0`–`9` y `R` piden
+contraseña **en cada acción** (inicial `CDV2000`, distingue mayúsculas). 3 fallos seguidos =
+bloqueo de 30 s. La que se cambia con `K` se guarda como huella (no en texto) en
+`clave_correccion.dat` junto al programa; **borrar ese archivo vuelve a `CDV2000`**.
+Lógica en `interfaz/clave_correccion.h` (probada en `test_reglas`).
 
 ### Desplegar en otra PC (empaquetar.bat)
 
