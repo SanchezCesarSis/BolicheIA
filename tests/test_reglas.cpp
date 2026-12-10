@@ -985,9 +985,15 @@ void pruebasClaveAtajos() {
         const int ok = c.filtrar(13, 1200);
         comprobar(ok == 'r', "clave: correcta ejecuta el atajo pulsado",
                   "devuelve=" + std::to_string(ok));
-        comprobar(c.filtrar('5', 2000) == '5', "clave: desbloqueado deja pasar teclas", "");
-        comprobar(c.filtrar('5', 2000 + ClaveAtajos::MS_DESBLOQUEO + 1) == -1,
-                  "clave: se vuelve a bloquear tras el tiempo", "");
+        comprobar(c.filtrar('5', 2000) == -1 && c.pidiendo(),
+                  "clave: el siguiente atajo vuelve a pedir la clave", "");
+        c.filtrar(27, 2100);
+        c.permitirSiguiente(3000, 10000);
+        comprobar(c.filtrar('7', 4000) == '7', "clave: C deja pasar su valor sin clave", "");
+        comprobar(c.filtrar('7', 4100) == -1, "clave: el pase es de una sola tecla", "");
+        c.filtrar(27, 4200);
+        c.permitirSiguiente(5000, 1000);
+        comprobar(c.filtrar('7', 7000) == -1, "clave: el pase caduca", "");
     }
     {
         ClaveAtajos c("2026");

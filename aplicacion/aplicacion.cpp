@@ -681,7 +681,7 @@ void procesarVideo() {
 
             const int t = leerTecla(200);
             if (t == 27) {
-                if (confirmarTecla(t)) { salir = true; break; }
+                if (claveAtajos.activa() || confirmarTecla(t)) { salir = true; break; }
             } else if (t >= 0) {
                 confirmacion.otraTecla();
             }
@@ -1204,8 +1204,9 @@ void procesarVideo() {
             continue;
         }
 
-        // R y ESC piden confirmacion: la primera pulsacion solo avisa.
-        if (tecla == 27 || tecla == 'r' || tecla == 'R') {
+        // R y ESC piden confirmacion: la primera pulsacion solo avisa. Con
+        // contrasena la clave ya es la confirmacion: se ejecutan directo.
+        if ((tecla == 27 || tecla == 'r' || tecla == 'R') && !claveAtajos.activa()) {
             if (!confirmarTecla(tecla)) continue;
         } else if (tecla >= 0) {
             confirmacion.otraTecla();
@@ -1239,6 +1240,8 @@ void procesarVideo() {
             if (juego.hayUltimoTiro()) {
                 modoCorreccion = true;
                 correccionDesdeMs = ahoraMs();
+                // El valor nuevo es la segunda tecla de C: pasa sin clave.
+                claveAtajos.permitirSiguiente(correccionDesdeMs, MS_CORRECCION);
                 const Jugador& j = juego.jugadores()[juego.ultimoJugador()];
                 const int actual =
                     j.frames[juego.ultimoFrame()][juego.ultimoIndice()];

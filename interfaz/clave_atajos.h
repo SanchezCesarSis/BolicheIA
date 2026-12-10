@@ -8,10 +8,11 @@
 // Contrasena para los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER,
 // ESPACIO, P y L). Evita que un jugador cambie el marcador o pause la partida.
 //
-// - Con el teclado bloqueado, un atajo no hace nada: abre "CLAVE: ____".
-//   Se teclea la clave y ENTER. Si es correcta se ejecuta el atajo que se
-//   pulso y el teclado queda desbloqueado MS_DESBLOQUEO (cada tecla renueva
-//   el tiempo), para poder encadenar p. ej. C y el valor nuevo.
+// - CADA atajo pide la clave: la pulsacion abre "CLAVE: ____", se teclea la
+//   clave y ENTER, y si es correcta se ejecuta ese atajo y nada mas. El
+//   siguiente atajo vuelve a pedirla.
+// - Excepcion: un atajo que necesita una tecla mas (C y el valor nuevo)
+//   llama a permitirSiguiente() y esa UNA tecla pasa sin clave.
 // - ESC cancela la clave; RETROCESO borra el ultimo caracter.
 // - Tras MAX_FALLOS claves incorrectas el teclado se bloquea MS_CASTIGO.
 // - La clave sale de CLAVE_ATAJOS (configuracion.h) o de la variable de
@@ -19,7 +20,6 @@
 // ------------------------------------------------------------------
 class ClaveAtajos {
 public:
-    static constexpr int64_t MS_DESBLOQUEO = 20000;  // teclado abierto tras la clave
     static constexpr int64_t MS_ESCRIBIR = 15000;    // sin teclear: se cancela la clave
     static constexpr int64_t MS_CASTIGO = 30000;     // bloqueo tras muchos fallos
     static constexpr int MAX_FALLOS = 3;
@@ -65,9 +65,11 @@ public:
             return -1;
         }
 
-        if (desbloqueado(ahoraMs)) {
-            hastaMs_ = ahoraMs + MS_DESBLOQUEO;
-            return tecla;
+        // Una sola tecla permitida por el atajo anterior (p. ej. el valor de C).
+        if (paseHastaMs_ > 0) {
+            const bool vale = ahoraMs <= paseHastaMs_;
+            paseHastaMs_ = 0;
+            if (vale) return tecla;
         }
 
         if (!pidiendo_) {
@@ -95,8 +97,7 @@ public:
                 const int t = pendiente_;
                 cancelar();
                 fallos_ = 0;
-                hastaMs_ = ahoraMs + MS_DESBLOQUEO;
-                mensaje_ = "Clave correcta: teclado desbloqueado";
+                mensaje_ = "Clave correcta";
                 return t;
             }
             cancelar();
@@ -116,9 +117,10 @@ public:
     }
 
     bool pidiendo() const { return pidiendo_; }
-    bool desbloqueado(int64_t ahoraMs) const { return clave_.empty() || ahoraMs < hastaMs_; }
-    // Vuelve a bloquear el teclado (p. ej. al reiniciar la partida).
-    void bloquear() { hastaMs_ = 0; cancelar(); }
+    // Hay clave configurada (si no, los atajos funcionan como antes).
+    bool activa() const { return !clave_.empty(); }
+    // Deja pasar sin clave la PROXIMA tecla, durante ms (flujos de dos teclas).
+    void permitirSiguiente(int64_t ahoraMs, int64_t ms) { paseHastaMs_ = ahoraMs + ms; }
 
     // Texto para la banda de aviso mientras se pide la clave.
     std::string texto() const {
@@ -140,7 +142,7 @@ private:
     int pendiente_ = -1;
     std::string escrito_;
     int64_t ultimaTeclaMs_ = 0;
-    int64_t hastaMs_ = 0;
+    int64_t paseHastaMs_ = 0;
     int64_t castigoHastaMs_ = 0;
     int fallos_ = 0;
     std::string mensaje_;
