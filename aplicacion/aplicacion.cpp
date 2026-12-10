@@ -798,7 +798,7 @@ void procesarVideo() {
             // La barra real es azul con rayas magenta: si la IA no la ve,
             // se busca su firma de color en la imagen real. Con la camara en
             // blanco y negro esa firma no existe: manda el movimiento.
-            if (!hayBarra && !CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
+            if (!hayBarra && !CAMARA_SIEMPRE_BLANCO_Y_NEGRO && BARRA_POR_COLOR) {
                 cv::Rect barraColor;
                 if (detectarBarra(frameReducida, barraColor, info)) {
                     hayBarra = true;

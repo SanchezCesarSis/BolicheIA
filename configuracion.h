@@ -31,8 +31,16 @@ inline constexpr float UMBRAL_BARRA = 0.45f;
 // Umbral propio: BOLICHEIA_UMBRAL_PINO_COLOR.
 inline constexpr float UMBRAL_PINO_COLOR = 0.35f;
 
-// Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
-inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
+// Camara A COLOR (10/12/2026, pedido de Aiden): el modelo de pinos
+// (pinos.onnx) esta entrenado con fotos a color y luz azul. true vuelve al
+// filtro permanente en blanco y negro de antes.
+inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = false;
+
+// Barra por firma de color (rayas magenta / cuerpo azul). Apagada: con la
+// luz azul de la pista el "cuerpo azul" puede encenderse con el fondo, y la
+// logica de "la barra manda" se ajusto con la barra por movimiento + IA (lo
+// que habia en B/N). El movimiento ahora usa la luminancia del cuadro a color.
+inline constexpr bool BARRA_POR_COLOR = false;
 
 // Diagrama de pinos del tablero (orientacion de la camara respecto al rack):
 // - MAPA_PINOS_ATRAS_ARRIBA: true si la fila de atras (7-8-9-10) se ve ARRIBA

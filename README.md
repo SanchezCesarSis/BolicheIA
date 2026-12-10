@@ -816,6 +816,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 10/12/2026 (b) | **hilo-final-version-pendiente.** Cámara A COLOR (`CAMARA_SIEMPRE_BLANCO_Y_NEGRO=false`). Arreglo: con color la luminancia (`InfoGris::gris`) quedaba vacía y la barra por movimiento no funcionaba; ahora se calcula. La barra por firma de color queda apagada (`BARRA_POR_COLOR=false`) para que "la barra manda" siga igual que en B/N. |
 | 10/12/2026 | **hilo-final-version-pendiente.** Diagrama de pinos numerado como la placa del foso (7 8 9 10 / 4 5 6 / 2 3 / 1; en pie rojo con número blanco). Tecla `P` de pausa. Contraseña para todos los atajos (`ClaveAtajos`, `interfaz/clave_atajos.h`). Segundo modelo `pinos.onnx` (exportado de "noboa noboa.pt": YOLOv8n de 1 clase entrenado a color) para los pinos con el cuadro a color; `bolos.onnx` sigue dando bola y barra. `BOLICHEIA_PINOS_COLOR=0` vuelve a `bolos.onnx` para todo. |
 | 08/12/2026 | **interfaz-pro.** Los 10 sin bola: la barra manda y el tiro vale 0 con los pinos arriba o montados, respaldo a los 7 s sin barra (§4.13f). Pantalla completa: STRIKE/SPARE, REVISANDO TIRO, doble R/ESC y diagrama de pinos con la orientación del jugador. |
 | 05/12/2026 (c) | **Boliche-2, traído a version-de-pruebas-3.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |

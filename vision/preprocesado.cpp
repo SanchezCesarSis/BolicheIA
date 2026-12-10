@@ -36,7 +36,11 @@ InfoGris analizarGris(const cv::Mat& bgr, bool forzarBlancoYNegro) {
     double maxDif = 0.0;
     cv::minMaxLoc(difRG, nullptr, &maxDif);
     info.esBlancoYNegro = (maxDif < 5.0);
+    // A color tambien hace falta la luminancia: el detector de barra por
+    // movimiento trabaja sobre ella. Antes quedaba vacia y, con la camara a
+    // color, la barra por movimiento nunca se detectaba.
     if (info.esBlancoYNegro) info.gris = info.canales[0];
+    else cv::cvtColor(bgr, info.gris, cv::COLOR_BGR2GRAY);
     info.valida = true;
     return info;
 }
