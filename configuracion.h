@@ -90,13 +90,20 @@ inline constexpr int64_t MS_RACK = 1200;
 inline constexpr double PINO_BASE_MIN = 0.39;
 
 // Contrasena de los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER, ESPACIO,
-// P y L). Se puede cambiar sin compilar con la variable de entorno
+// P, L, N y V). Es la misma para las 2 pistas. Se puede cambiar sin compilar con la variable de entorno
 // BOLICHEIA_CLAVE (en el .bat: set BOLICHEIA_CLAVE=...). Vacia = sin clave.
 inline constexpr const char* CLAVE_ATAJOS = "2026";
 
 // Tablero: false = pantalla completa en modo ventana (ventana maximizada con
 // barra de titulo, pedido de Aiden 10/12/2026); true = fullscreen exclusivo.
 inline constexpr bool TABLERO_FULLSCREEN = false;
+
+// Pistas que atiende una PC (pedido de Aiden 10/12/2026: el boliche tiene un
+// solo monitor para 2 pistas). Con 2, al abrir el programa se abre tambien
+// la Pista 2 (otro proceso) y cada tablero ocupa media pantalla; TAB cambia
+// la pista que recibe el teclado. BOLICHEIA_PISTAS=1 en el .bat vuelve a una
+// sola pista (tablero maximizado como antes).
+inline constexpr int NUMERO_PISTAS = 2;
 
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 1;

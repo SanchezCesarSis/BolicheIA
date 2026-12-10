@@ -5,6 +5,7 @@
 #include "interfaz/interfaz.h"
 
 #include "configuracion.h"
+#include "interfaz/pista.h"
 #include "interfaz/tablero.h"
 #include "interfaz/texto.h"
 
@@ -24,9 +25,24 @@ constexpr int MAX_LETRAS_NOMBRE = 10;
 // La ventana de la camara vive siempre al fondo (detras del tablero, la
 // configuracion y cualquier otra ventana). Si alguien la activa con un clic,
 // vuelve al fondo en el siguiente refresco.
+#ifdef _WIN32
+HWND ventanaPorTitulo(const std::string& titulo) {
+    return FindWindowW(nullptr, pista::ancho(titulo).c_str());
+}
+
+// La ventana activa es de este proceso (esta pista).
+bool focoEnEsteProceso() {
+    HWND f = GetForegroundWindow();
+    if (!f) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(f, &pid);
+    return pid == GetCurrentProcessId();
+}
+#endif
+
 void camaraAlFondo() {
 #ifdef _WIN32
-    HWND h = FindWindowW(nullptr, L"Camara - Boliche IA");
+    HWND h = ventanaPorTitulo(pista::titulo("Camara"));
     if (h)
         SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 #endif
@@ -40,19 +56,23 @@ struct EnlaceConfiguracion {
     HWND cfg = nullptr;
     HWND tab = nullptr;
     EnlaceConfiguracion() {
-        cfg = FindWindowW(nullptr, L"Configuracion - Boliche IA");
-        tab = FindWindowW(nullptr, L"Tablero - Boliche IA");
+        cfg = ventanaPorTitulo(pista::titulo("Configuracion"));
+        tab = ventanaPorTitulo(pista::titulo("Tablero"));
         if (cfg && tab) {
             SetWindowLongPtrW(cfg, GWLP_HWNDPARENT, (LONG_PTR)tab);
             EnableWindow(tab, FALSE);
         }
+        if (cfg) SetForegroundWindow(cfg);
         mantener();
     }
     // Llamar en cada vuelta del ciclo de configuracion.
     void mantener() const {
         if (!cfg) return;
-        SetWindowPos(cfg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-        if (GetForegroundWindow() != cfg) SetForegroundWindow(cfg);
+        SetWindowPos(cfg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        // Con 2 pistas solo recupera el foco dentro de su propia pista: si el
+        // operador paso a la otra pista (TAB o clic), no se lo quita.
+        if (GetForegroundWindow() != cfg && (!pista::varias() || focoEnEsteProceso()))
+            SetForegroundWindow(cfg);
     }
     ~EnlaceConfiguracion() {
         if (tab) EnableWindow(tab, TRUE);
@@ -170,11 +190,29 @@ RepartoPantallas repartirPantallas() {
     if (reparto.monitorCamara.width < 640 || reparto.monitorCamara.height < 480) {
         reparto.monitorCamara = cv::Rect(0, 0, 1536, 864);
     }
+
+    // Dos pistas: cada tablero en su mitad del area util (sin la barra de
+    // tareas) del monitor del tablero; cada camara en su mitad, al fondo.
+    if (pista::varias()) {
+        cv::Rect util = reparto.monitorTablero;
+#ifdef _WIN32
+        for (const auto& m : enumerarMonitores())
+            if (m.rect == reparto.monitorTablero) util = m.trabajo;
+#endif
+        reparto.zonaPista = mitadPantalla(util, pista::numero());
+        reparto.zonaCamara = mitadPantalla(reparto.monitorCamara, pista::numero());
+    }
     return reparto;
 }
 
+cv::Rect mitadPantalla(const cv::Rect& r, int n) {
+    const int mitad = r.width / 2;
+    return n <= 1 ? cv::Rect(r.x, r.y, mitad, r.height)
+                  : cv::Rect(r.x + mitad, r.y, r.width - mitad, r.height);
+}
+
 std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
-    const std::string VENTANA_CFG = "Configuracion - Boliche IA";
+    const std::string VENTANA_CFG = pista::titulo("Configuracion");
 
     // Mismos colores que el marcador (marcador.cpp)
     const cv::Scalar FONDO(120, 24, 24);
@@ -188,10 +226,13 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
     const cv::Scalar AVISO(224, 60, 60);
 
     cv::namedWindow(VENTANA_CFG, cv::WINDOW_NORMAL);
-    cv::resizeWindow(VENTANA_CFG, ANCHO_CONFIG, ALTO_CONFIG);
-    // Centrada en el monitor donde aparece
-    cv::moveWindow(VENTANA_CFG, monitor.x + (monitor.width - ANCHO_CONFIG) / 2,
-                   monitor.y + (monitor.height - ALTO_CONFIG) / 2);
+    // Centrada sobre el tablero (con 2 pistas, sobre la mitad de esta
+    // pista); si la mitad es angosta la ventana se achica proporcional.
+    const int anchoVentana = std::max(320, std::min(ANCHO_CONFIG, monitor.width - 24));
+    const int altoVentana = ALTO_CONFIG * anchoVentana / ANCHO_CONFIG;
+    cv::resizeWindow(VENTANA_CFG, anchoVentana, altoVentana);
+    cv::moveWindow(VENTANA_CFG, monitor.x + (monitor.width - anchoVentana) / 2,
+                   monitor.y + (monitor.height - altoVentana) / 2);
     // Enlazada al tablero y con prioridad mientras este abierta; la camara
     // se queda al fondo.
     camaraAlFondo();
@@ -209,7 +250,10 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
         // Marco exterior y cabecera, como el marcador
         cv::rectangle(lienzo, cv::Rect(2, 2, ANCHO_CONFIG - 4, ALTO_CONFIG - 4), MARCO, 2);
         cv::rectangle(lienzo, cv::Rect(20, 20, ANCHO_CONFIG - 40, 48), CABECERA, cv::FILLED);
-        cv::putText(lienzo, "CONFIGURACION DE LA PARTIDA", cv::Point(36, 52),
+        const std::string tituloCfg =
+            pista::varias() ? "CONFIGURACION DE LA PARTIDA - " + pista::leerNombre()
+                            : std::string("CONFIGURACION DE LA PARTIDA");
+        cv::putText(lienzo, tituloCfg, cv::Point(36, 52),
                     cv::FONT_HERSHEY_SIMPLEX, 0.62, TEXTO, 1, cv::LINE_AA);
 
         std::string pregunta;
@@ -345,17 +389,35 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
 }
 
 void VentanasJuego::crear(const RepartoPantallas& reparto) {
-    anchoTab_ = reparto.monitorTablero.width;
-    altoTab_ = reparto.monitorTablero.height;
-    ventanaTablero_ = "Tablero - Boliche IA";
-    ventanaCamara_ = "Camara - Boliche IA";
+    const bool dosPistas = pista::varias() && !reparto.zonaPista.empty();
+    const cv::Rect zonaTab = dosPistas ? reparto.zonaPista : reparto.monitorTablero;
+    anchoTab_ = zonaTab.width;
+    altoTab_ = zonaTab.height;
+    ventanaTablero_ = pista::titulo("Tablero");
+    ventanaCamara_ = pista::titulo("Camara");
 
     // Tablero a pantalla completa en el monitor elegido. Primero lo movemos a
     // ese monitor para que OpenCV aplique el fullscreen sobre el correcto.
     cv::namedWindow(ventanaTablero_, cv::WINDOW_NORMAL);
-    cv::moveWindow(ventanaTablero_, reparto.monitorTablero.x, reparto.monitorTablero.y);
+    cv::moveWindow(ventanaTablero_, zonaTab.x, zonaTab.y);
     cv::resizeWindow(ventanaTablero_, anchoTab_, altoTab_);
-    if (TABLERO_FULLSCREEN) {
+    if (dosPistas) {
+#ifdef _WIN32
+        // Media pantalla: la ventana completa (con su barra de titulo) ocupa
+        // exactamente su mitad; el dibujo se hace al tamano del area interior.
+        HWND hTab = ventanaPorTitulo(ventanaTablero_);
+        if (hTab) {
+            ShowWindow(hTab, SW_RESTORE);
+            SetWindowPos(hTab, HWND_TOP, zonaTab.x, zonaTab.y, zonaTab.width, zonaTab.height,
+                         SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            RECT cr{};
+            if (GetClientRect(hTab, &cr) && cr.right > 200 && cr.bottom > 200) {
+                anchoTab_ = cr.right;
+                altoTab_ = cr.bottom;
+            }
+        }
+#endif
+    } else if (TABLERO_FULLSCREEN) {
         try {
             cv::setWindowProperty(ventanaTablero_, cv::WND_PROP_FULLSCREEN,
                                   cv::WINDOW_FULLSCREEN);
@@ -366,7 +428,7 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
 #ifdef _WIN32
         // Pantalla completa en modo ventana: ventana normal (con barra de
         // titulo) maximizada en el monitor del tablero.
-        HWND hTab = FindWindowW(nullptr, L"Tablero - Boliche IA");
+        HWND hTab = ventanaPorTitulo(ventanaTablero_);
         if (hTab) ShowWindow(hTab, SW_MAXIMIZE);
 #endif
     }
@@ -377,15 +439,14 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
     logo_ = cv::imread("logo.png", cv::IMREAD_UNCHANGED);
     if (logo_.empty()) std::cout << "Aviso: no se encontro logo.png (encabezado sin logo)" << std::endl;
 
-    // Camara: ventana normal en el monitor principal
-    const int ventanaCamW =
-        std::min(ANCHO_CAMARA, std::max(320, reparto.monitorCamara.width - 40));
-    const int ventanaCamH =
-        std::min(ALTO_CAMARA, std::max(240, reparto.monitorCamara.height - 40));
+    // Camara: ventana normal en el monitor principal (con 2 pistas, en la
+    // mitad de esta pista). Vive al fondo, detras de los tableros.
+    const cv::Rect zonaCam = dosPistas ? reparto.zonaCamara : reparto.monitorCamara;
+    const int ventanaCamW = std::min(ANCHO_CAMARA, std::max(320, zonaCam.width - 40));
+    const int ventanaCamH = std::min(ALTO_CAMARA, std::max(240, zonaCam.height - 40));
     cv::namedWindow(ventanaCamara_, cv::WINDOW_NORMAL);
     cv::resizeWindow(ventanaCamara_, ventanaCamW, ventanaCamH);
-    cv::moveWindow(ventanaCamara_, reparto.monitorCamara.x + 24,
-                   reparto.monitorCamara.y + 48);
+    cv::moveWindow(ventanaCamara_, zonaCam.x + 24, zonaCam.y + 48);
 
     lienzoCam_ = cv::Mat(ALTO_CAMARA, ANCHO_CAMARA, CV_8UC3, cv::Scalar(18, 18, 22));
     camaraAlFondo();
@@ -701,12 +762,40 @@ void VentanasJuego::mostrarAvisoCamara() {
 
 void VentanasJuego::traerTableroAlFrente() const {
 #ifdef _WIN32
-    HWND hTab = FindWindowW(nullptr, L"Tablero - Boliche IA");
+    HWND hTab = ventanaPorTitulo(ventanaTablero_);
     if (hTab) {
-        SetForegroundWindow(hTab);
+        // Con 2 pistas no se le quita el teclado a la otra pista.
+        if (!pista::varias() || focoEnEsteProceso() || GetForegroundWindow() == nullptr)
+            SetForegroundWindow(hTab);
         SetWindowPos(hTab, HWND_TOP, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+#endif
+}
+
+bool VentanasJuego::tieneTeclado() const {
+#ifdef _WIN32
+    return focoEnEsteProceso();
+#else
+    return true;
+#endif
+}
+
+bool VentanasJuego::activarOtraPista() const {
+    if (!pista::varias()) return false;
+#ifdef _WIN32
+    HWND otra = ventanaPorTitulo(pista::tituloDe("Tablero", pista::otra()));
+    if (!otra) return false;
+    // Si la otra pista tiene abierta su configuracion, el teclado va ahi.
+    HWND cfg = ventanaPorTitulo(pista::tituloDe("Configuracion", pista::otra()));
+    HWND destino = cfg ? cfg : otra;
+    if (IsIconic(destino)) ShowWindow(destino, SW_RESTORE);
+    // Somos la ventana activa: Windows nos deja pasar el foco a otro proceso.
+    AllowSetForegroundWindow(ASFW_ANY);
+    SetForegroundWindow(destino);
+    return true;
+#else
+    return false;
 #endif
 }
 

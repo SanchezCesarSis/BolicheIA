@@ -4,6 +4,7 @@
 #include "interfaz/aviso_pista.h"
 #include "interfaz/clave_atajos.h"
 #include "interfaz/interfaz.h"
+#include "interfaz/pista.h"
 #include "interfaz/tablero.h"
 #include "marcador.h"
 #include "vision/detector_barra.h"
@@ -145,18 +146,19 @@ int puntuacionCamaraExterna(const std::string& nombre) {
 }
 
 // Preferencia recordada por nombre (no por indice): Windows puede cambiar el
-// orden al conectar/desconectar dispositivos. Se guarda en LocalAppData.
-std::filesystem::path rutaPreferenciaCamara() {
+// orden al conectar/desconectar dispositivos. Se guarda en LocalAppData, una
+// por pista (camara_preferida.txt / pista2_camara_preferida.txt).
+std::filesystem::path rutaPreferenciaCamaraDe(int n) {
     const char* local = std::getenv("LOCALAPPDATA");
     const std::filesystem::path carpeta =
         (local != nullptr && *local != '\0')
             ? std::filesystem::path(local) / "BolicheIA"
             : std::filesystem::current_path();
-    return carpeta / "camara_preferida.txt";
+    return carpeta / pista::archivoDe("camara_preferida.txt", n);
 }
 
-std::string leerCamaraPreferida() {
-    std::ifstream archivo(rutaPreferenciaCamara());
+std::string leerLinea(const std::filesystem::path& ruta) {
+    std::ifstream archivo(ruta);
     std::string linea;
     if (!std::getline(archivo, linea)) return {};
     while (!linea.empty() &&
@@ -165,109 +167,151 @@ std::string leerCamaraPreferida() {
     return linea;
 }
 
+std::string leerCamaraPreferidaDe(int n) { return leerLinea(rutaPreferenciaCamaraDe(n)); }
+
 void guardarCamaraPreferida(const std::string& nombre) {
     std::error_code ec;
-    std::filesystem::create_directories(rutaPreferenciaCamara().parent_path(), ec);
-    std::ofstream archivo(rutaPreferenciaCamara(), std::ios::trunc);
+    const auto ruta = rutaPreferenciaCamaraDe(pista::numero());
+    std::filesystem::create_directories(ruta.parent_path(), ec);
+    std::ofstream archivo(ruta, std::ios::trunc);
     if (archivo) archivo << nombre << "\n";
 }
 
-// Orden de camaras a probar: primero la preferida (guardada), luego la
-// forzada con BOLICHEIA_CAMARA, luego las fisicas y por ultimo las virtuales.
-// Se calcula una sola vez.
-const std::vector<int>& ordenCamaras() {
-    static const std::vector<int> orden = [] {
-        std::vector<int> fisicas, virtuales, todas;
-        std::vector<std::string> nombres;
+std::string minusculas(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    return s;
+}
+
+// Indice (entre los dados) de la camara con ese nombre, o -1. Primero igual,
+// luego por si el nombre cambio de mayusculas o sufijo.
+int buscarCamaraPorNombre(const std::vector<std::string>& nombres,
+                          const std::vector<int>& candidatas, const std::string& nombre) {
+    if (nombre.empty()) return -1;
+    const std::string buscada = minusculas(nombre);
+    for (int i : candidatas)
+        if (minusculas(nombres[i]) == buscada) return i;
+    for (int i : candidatas) {
+        const std::string n = minusculas(nombres[i]);
+        if (n.find(buscada) != std::string::npos || buscada.find(n) != std::string::npos)
+            return i;
+    }
+    return -1;
+}
+
+// Camara que tiene abierta cada pista (para el menu de la tecla V y para que
+// la Pista 2 no elija por defecto la camara de la Pista 1).
+const char* ARCHIVO_CAMARA_EN_USO = "camara_en_uso.txt";
+std::string camaraEnUsoDe(int n) { return leerLinea(pista::archivoDe(ARCHIVO_CAMARA_EN_USO, n)); }
+
+// Camara elegida con la tecla V en esta ejecucion (indice); -1 = ninguna.
+int camaraElegidaV = -1;
+// Camara abierta ahora (indice y nombre).
+int camaraAbiertaIndice = -1;
+
+std::vector<std::string>& listaNombresCamaras() {
+    static std::vector<std::string> nombres;
+    return nombres;
+}
+
+// Orden de camaras a probar para ESTA pista: la elegida con V, la forzada con
+// BOLICHEIA_CAMARA (Pista 2: BOLICHEIA_CAMARA2), la preferida guardada de la
+// pista, y si no hay, la fisica con pinta de USB/externa (con 2 pistas, la
+// Pista 2 toma la siguiente que no sea la de la Pista 1); luego las demas
+// fisicas y por ultimo las virtuales. recalcular = volver a enumerar.
+const std::vector<int>& ordenCamaras(bool recalcular = false) {
+    static std::vector<int> orden;
+    static bool calculado = false;
+    if (calculado && !recalcular) return orden;
+    calculado = true;
+
+    std::vector<int> fisicas, virtuales, todas;
+    std::vector<std::string>& nombres = listaNombresCamaras();
+    nombres.clear();
 #ifdef _WIN32
-        nombres = nombresCamaras();
-        for (int i = 0; i < (int)nombres.size(); ++i) {
-            todas.push_back(i);
-            const bool virtual_ = esCamaraVirtual(nombres[i]);
-            (virtual_ ? virtuales : fisicas).push_back(i);
-            std::cout << "Camara " << i << ": " << nombres[i]
-                      << (virtual_ ? " (virtual, se prueba al final)" : "") << std::endl;
-        }
+    nombres = nombresCamaras();
+    for (int i = 0; i < (int)nombres.size(); ++i) {
+        todas.push_back(i);
+        const bool virtual_ = esCamaraVirtual(nombres[i]);
+        (virtual_ ? virtuales : fisicas).push_back(i);
+        std::cout << "Camara " << i << ": " << nombres[i]
+                  << (virtual_ ? " (virtual, se prueba al final)" : "") << std::endl;
+    }
 #endif
-        std::vector<int> resultado;
-        auto agregar = [&resultado](const std::vector<int>& lista) {
-            for (int i : lista)
-                if (std::find(resultado.begin(), resultado.end(), i) == resultado.end())
-                    resultado.push_back(i);
-        };
+    std::vector<int> resultado;
+    auto agregar = [&resultado](const std::vector<int>& lista) {
+        for (int i : lista)
+            if (std::find(resultado.begin(), resultado.end(), i) == resultado.end())
+                resultado.push_back(i);
+    };
 
-        const char* forzada = std::getenv("BOLICHEIA_CAMARA");
-        bool prioridadFijada = false;
-        if (forzada != nullptr) {
-            try {
-                resultado.push_back(std::stoi(forzada));
-                std::cout << "Camara forzada por BOLICHEIA_CAMARA: " << forzada << std::endl;
-                prioridadFijada = true;
-            } catch (const std::exception&) {
-                std::cout << "BOLICHEIA_CAMARA no es un numero: " << forzada << std::endl;
-            }
+    // Elegida con V: solo esa. Si no abre, la pista espera (no toma la
+    // camara de la otra pista).
+    if (camaraElegidaV >= 0) {
+        orden = {camaraElegidaV};
+        return orden;
+    }
+
+    const char* forzada =
+        std::getenv(pista::numero() == 1 ? "BOLICHEIA_CAMARA" : "BOLICHEIA_CAMARA2");
+    bool prioridadFijada = false;
+    if (forzada != nullptr) {
+        try {
+            resultado.push_back(std::stoi(forzada));
+            std::cout << "Camara forzada por variable de entorno: " << forzada << std::endl;
+            prioridadFijada = true;
+        } catch (const std::exception&) {
+            std::cout << "Indice de camara no valido: " << forzada << std::endl;
         }
+    }
 
-        if (!prioridadFijada && !fisicas.empty()) {
-            // 1) La camara elegida en una ejecucion anterior.
-            const std::string guardada = leerCamaraPreferida();
-            int elegida = -1;
-            if (!guardada.empty()) {
-                const std::string buscada = [&] {
-                    std::string s = guardada;
-                    std::transform(s.begin(), s.end(), s.begin(),
-                                   [](unsigned char c) { return (char)std::tolower(c); });
-                    return s;
-                }();
-                for (int i : fisicas) {
-                    std::string n = nombres[i];
-                    std::transform(n.begin(), n.end(), n.begin(),
-                                   [](unsigned char c) { return (char)std::tolower(c); });
-                    if (n == buscada) { elegida = i; break; }
-                }
-                // Tolerancia por si el nombre cambio de mayusculas o sufijo.
-                if (elegida < 0) {
-                    for (int i : fisicas) {
-                        std::string n = nombres[i];
-                        std::transform(n.begin(), n.end(), n.begin(),
-                                       [](unsigned char c) { return (char)std::tolower(c); });
-                        if (n.find(buscada) != std::string::npos ||
-                            buscada.find(n) != std::string::npos) {
-                            elegida = i;
-                            break;
-                        }
-                    }
+    if (!prioridadFijada && !fisicas.empty()) {
+        // 1) La camara elegida antes en esta pista.
+        int elegida = buscarCamaraPorNombre(nombres, fisicas,
+                                            leerCamaraPreferidaDe(pista::numero()));
+
+        // 2) Sin preferencia: la fisica con pinta de USB/externa. Con 2
+        //    pistas se saltan las de la otra pista (la que tiene abierta o la
+        //    que tiene guardada).
+        if (elegida < 0) {
+            std::vector<int> libres = fisicas;
+            if (pista::varias()) {
+                for (const std::string& otra : {camaraEnUsoDe(pista::otra()),
+                                                leerCamaraPreferidaDe(pista::otra())}) {
+                    const int usada = buscarCamaraPorNombre(nombres, libres, otra);
+                    if (usada >= 0 && libres.size() > 1)
+                        libres.erase(std::find(libres.begin(), libres.end(), usada));
                 }
             }
-
-            // 2) Sin preferencia guardada: la fisica con pinta de USB/externa.
-            if (elegida < 0) {
-                int mejorPuntaje = -1000000;
-                for (int i : fisicas) {
-                    const int puntaje = puntuacionCamaraExterna(nombres[i]);
-                    if (puntaje > mejorPuntaje || (puntaje == mejorPuntaje && i > elegida)) {
-                        mejorPuntaje = puntaje;
-                        elegida = i;
-                    }
-                }
-                if (elegida >= 0 && puntuacionCamaraExterna(nombres[elegida]) > 0)
-                    guardarCamaraPreferida(nombres[elegida]);
-            }
-
-            if (elegida >= 0) {
-                resultado.push_back(elegida);
-                std::cout << "Camara preferida: " << nombres[elegida] << " (indice " << elegida
-                          << ")" << std::endl;
-            }
+            std::vector<int> ranking = libres;
+            std::stable_sort(ranking.begin(), ranking.end(), [&](int a, int b) {
+                const int pa = puntuacionCamaraExterna(nombres[a]);
+                const int pb = puntuacionCamaraExterna(nombres[b]);
+                return pa != pb ? pa > pb : a > b;
+            });
+            // Sin la de la otra pista a la vista (aun no abre): la Pista 2
+            // toma la segunda del ranking.
+            int pos = 0;
+            if (pista::varias() && libres.size() == fisicas.size())
+                pos = std::min<int>(pista::numero() - 1, (int)ranking.size() - 1);
+            elegida = ranking[pos];
+            if (puntuacionCamaraExterna(nombres[elegida]) > 0)
+                guardarCamaraPreferida(nombres[elegida]);
         }
 
-        agregar(fisicas);
-        agregar(virtuales);
-        if (todas.empty()) {          // sin enumeracion: indices habituales
-            for (int i = 0; i < 4; ++i) resultado.push_back(i);
+        if (elegida >= 0) {
+            resultado.push_back(elegida);
+            std::cout << "Camara preferida: " << nombres[elegida] << " (indice " << elegida
+                      << ")" << std::endl;
         }
-        return resultado;
-    }();
+    }
+
+    agregar(fisicas);
+    agregar(virtuales);
+    if (todas.empty()) {          // sin enumeracion: indices habituales
+        for (int i = 0; i < 4; ++i) resultado.push_back(i);
+    }
+    orden = resultado;
     return orden;
 }
 
@@ -344,6 +388,7 @@ void aplicarAjustesCamara(cv::VideoCapture& cam) {
 // desconecta, deja el proceso sin respuesta (fallo fatal). Con DSHOW la
 // perdida de la camara solo devuelve un error y se puede reconectar.
 bool abrirCamara(cv::VideoCapture& cam) {
+    camaraAbiertaIndice = -1;
     for (int indice : ordenCamaras()) {
         try {
             cam.release();
@@ -361,6 +406,12 @@ bool abrirCamara(cv::VideoCapture& cam) {
                       << (int)cam.get(cv::CAP_PROP_FRAME_HEIGHT) << " @ "
                       << cam.get(cv::CAP_PROP_FPS) << " FPS pedidos a la camara"
                       << std::endl;
+            camaraAbiertaIndice = indice;
+            const auto& nombres = listaNombresCamaras();
+            std::ofstream(pista::archivo(ARCHIVO_CAMARA_EN_USO), std::ios::trunc)
+                << (indice < (int)nombres.size() ? nombres[indice]
+                                                 : "indice " + std::to_string(indice))
+                << "\n";
             return true;
         } catch (const cv::Exception& e) {
             std::cout << "Camara " << indice << ": " << e.what() << std::endl;
@@ -369,14 +420,78 @@ bool abrirCamara(cv::VideoCapture& cam) {
     return false;
 }
 
+#ifdef _WIN32
+// La Pista 2 pregunta su configuracion cuando la Pista 1 termino la suya
+// (evento con nombre compartido por los dos procesos).
+HANDLE eventoConfiguracionPista1() {
+    static HANDLE h =
+        CreateEventW(nullptr, TRUE, FALSE, L"Local\\BolicheIA_ConfiguracionPista1");
+    return h;
+}
+
+// Una sola copia de cada pista: si ya esta abierta, se trae al frente.
+bool pistaYaAbierta() {
+    const std::wstring nombre = L"Local\\BolicheIA_Pista" + std::to_wstring(pista::numero());
+    static HANDLE mutex = CreateMutexW(nullptr, FALSE, nombre.c_str());
+    return mutex != nullptr && GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+bool pista2Abierta() {
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"Local\\BolicheIA_Pista2");
+    if (!m) return false;
+    CloseHandle(m);
+    return true;
+}
+
+// La Pista 1 abre la Pista 2: el mismo .exe con BOLICHEIA_PISTA=2 y su
+// propia consola (minimizada).
+void abrirPista2() {
+    wchar_t ruta[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, ruta, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return;
+    std::wstring linea = L"\"" + std::wstring(ruta, n) + L"\"";
+    SetEnvironmentVariableW(L"BOLICHEIA_PISTA", L"2");
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_SHOWMINNOACTIVE;
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(ruta, linea.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE,
+                       nullptr, nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        std::cout << "Pista 2 abierta (proceso " << pi.dwProcessId << ")" << std::endl;
+    } else {
+        std::cout << "No se pudo abrir la Pista 2 (error " << GetLastError() << ")"
+                  << std::endl;
+    }
+    SetEnvironmentVariableW(L"BOLICHEIA_PISTA", nullptr);
+}
+#endif
+
 } // namespace
 
 void procesarVideo() {
 #ifdef _WIN32
     // COM es necesario para enumerar las camaras por nombre (DirectShow).
     const HRESULT comIniciado = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    // Dos pistas en una PC: cada pista es un proceso con sus ventanas.
+    (void)pista::numero();
+    if (pista::varias()) {
+        SetConsoleTitleW(pista::ancho(pista::titulo("Consola")).c_str());
+        if (pistaYaAbierta()) {
+            std::cout << "La " << pista::nombrePorDefecto(pista::numero())
+                      << " ya esta abierta." << std::endl;
+            HWND tab = FindWindowW(nullptr, pista::ancho(pista::titulo("Tablero")).c_str());
+            if (tab) SetForegroundWindow(tab);
+            if (SUCCEEDED(comIniciado)) CoUninitialize();
+            return;
+        }
+        if (pista::numero() == 1) (void)eventoConfiguracionPista1();
+    }
     // Se enumeran al arrancar para dejar claro en consola que camara se usara.
     (void)ordenCamaras();
+    if (pista::varias() && pista::numero() == 1 && !pista2Abierta()) abrirPista2();
 #endif
     // ------------------------------------------------------------------
     // El tablero debe ser lo primero que se ve: se crea y muestra antes de
@@ -397,19 +512,64 @@ void procesarVideo() {
     int pinosEnPie = 0;           // pinos detectados en pie ahora mismo
     BowlingGame juego;            // partida por defecto mientras se configura
 
-    ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
+    // Nombre de la pista (tecla N lo cambia); solo se muestra con 2 pistas.
+    std::string nombrePista = pista::leerNombre();
+    auto datosDePista = [&](DatosTablero& d) {
+        if (!pista::varias()) return;
+        d.nombrePista = nombrePista;
+        d.teclado = ventanas.tieneTeclado() ? 1 : 0;
+    };
+    {
+        DatosTablero d;
+        datosDePista(d);
+        ventanas.mostrarTablero(juego, d);
+    }
     ventanas.esperarTecla(1);
+
+#ifdef _WIN32
+    // Pista 2: espera a que la Pista 1 termine su configuracion (una sola
+    // ventana de configuracion a la vez). TAB pasa a la Pista 1.
+    if (pista::varias() && pista::numero() == 2) {
+        HANDLE listo = eventoConfiguracionPista1();
+        const int64_t desde = ahoraMs();
+        while (listo && WaitForSingleObject(listo, 0) != WAIT_OBJECT_0) {
+            // Sin Pista 1 abierta (se cerro o solo se abrio la 2): no se espera.
+            if (ahoraMs() - desde > 4000 &&
+                !FindWindowW(nullptr, pista::ancho(pista::tituloDe("Tablero", 1)).c_str()))
+                break;
+            DatosTablero d;
+            datosDePista(d);
+            d.aviso.estado = AvisoPista::ESPERE;
+            d.aviso.texto = "ESPERANDO LA CONFIGURACION DE " + pista::leerNombreDe(1);
+            ventanas.mostrarTablero(juego, d);
+            if (ventanas.esperarTecla(100) == 9) ventanas.activarOtraPista();
+        }
+    }
+#endif
 
     // ------------------------------------------------------------------
     // Preguntas de inicio en la interfaz: cantidad de jugadores (de 1 a 8)
     // y el nombre de cada uno.
     // ------------------------------------------------------------------
-    const std::vector<std::string> nombres =
-        pedirConfiguracionInterfaz(reparto.monitorTablero);   // centrada sobre el tablero
+    const std::vector<std::string> nombres = pedirConfiguracionInterfaz(
+        pista::varias() && !reparto.zonaPista.empty() ? reparto.zonaPista
+                                                      : reparto.monitorTablero);
+#ifdef _WIN32
+    if (pista::varias() && pista::numero() == 1) {
+        // Turno de la Pista 2: se le permite tomar el teclado para su
+        // configuracion.
+        AllowSetForegroundWindow(ASFW_ANY);
+        if (HANDLE e = eventoConfiguracionPista1()) SetEvent(e);
+    }
+#endif
     juego = BowlingGame(nombres);
     ventanas.ajustarEscala((int)nombres.size());
 
-    ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro);
+    {
+        DatosTablero d;
+        datosDePista(d);
+        ventanas.mostrarTablero(juego, d);
+    }
     ventanas.esperarTecla(1);
 
     // ------------------------------------------------------------------
@@ -469,7 +629,7 @@ void procesarVideo() {
         std::string valor;
         if (const char* e = std::getenv("BOLICHEIA_LUZ")) valor = e;
         else {
-            std::ifstream archivo("luz_pista.txt");
+            std::ifstream archivo(pista::archivo("luz_pista.txt"));
             archivo >> valor;
         }
         for (char& c : valor) c = (char)std::tolower((unsigned char)c);
@@ -523,7 +683,7 @@ void procesarVideo() {
         const char* envDebug = std::getenv("BOLICHEIA_DEBUG");
         depurarCuadros = (envDebug != nullptr) && (std::string(envDebug) == "1");
         if (depurarCuadros) {
-            std::filesystem::create_directories("depuracion");
+            std::filesystem::create_directories(pista::archivo("depuracion"));
             std::cout << "DEBUG: captura de cuadros activada (carpeta depuracion)" << std::endl;
         }
     }
@@ -588,9 +748,22 @@ void procesarVideo() {
     ClaveAtajos claveAtajos(ClaveAtajos::claveConfigurada(CLAVE_ATAJOS), ClaveAtajos::ARCHIVO);
     // Pausa del juego (tecla P): la vision no cuenta ni registra nada.
     bool pausaJuego = false;
+    // Tecla N: escribir el nombre nuevo de la pista. Tecla V: menu de camaras.
+    pista::EntradaNombre entradaNombre;
+    bool menuCamara = false;
+    int64_t menuCamaraDesdeMs = 0;
     // Lee una tecla y la pasa por la contrasena.
     auto leerTecla = [&](int ms) {
-        const int t = claveAtajos.filtrar(ventanas.esperarTecla(ms), ahoraMs());
+        const int cruda = ventanas.esperarTecla(ms);
+        // TAB: el teclado pasa a la otra pista (no pide clave).
+        if (cruda == 9 && pista::varias() && !claveAtajos.pidiendo()) {
+            if (!ventanas.activarOtraPista()) alertaHUD = "La otra pista no esta abierta";
+            return -1;
+        }
+        // Escribiendo el nombre de la pista o eligiendo camara: ya se dio la
+        // clave, las teclas van directo.
+        if (entradaNombre.activa() || menuCamara) return cruda;
+        const int t = claveAtajos.filtrar(cruda, ahoraMs());
         if (!claveAtajos.mensaje().empty()) {
             alertaHUD = claveAtajos.mensaje();
             std::cout << alertaHUD << std::endl;
@@ -614,7 +787,16 @@ void procesarVideo() {
         if (claveAtajos.pidiendo()) {
             AvisoPista a;
             a.estado = AvisoPista::CONFIRMAR;
-            a.texto = claveAtajos.texto();
+            // Con 2 pistas se ve en cual se esta tecleando la clave.
+            a.texto = (pista::varias() ? nombrePista + ":  " : std::string()) +
+                      claveAtajos.texto();
+            return a;
+        }
+        if (entradaNombre.activa()) {
+            AvisoPista a;
+            a.estado = AvisoPista::CONFIRMAR;
+            a.texto = "NOMBRE DE LA PISTA: " + entradaNombre.texto() +
+                      "_   (ENTER guarda, ESC cancela)";
             return a;
         }
         if (pausaJuego && textoConfirmacion.empty()) {
@@ -644,8 +826,10 @@ void procesarVideo() {
     // la captura si se cierra la app antes del final del barrido).
     auto volcarCapturaDebug = [&](const char* motivo) {
         if (bufferDebug.empty()) return;
-        char carpeta[64];
-        std::snprintf(carpeta, sizeof(carpeta), "depuracion\\captura_%03d", ++capturaDebug);
+        char sub[32];
+        std::snprintf(sub, sizeof(sub), "\\captura_%03d", ++capturaDebug);
+        const std::string carpetaTexto = pista::archivo("depuracion") + sub;
+        const char* carpeta = carpetaTexto.c_str();
         std::error_code ec;
         std::filesystem::create_directories(carpeta, ec);
         if (ec) {
@@ -665,6 +849,103 @@ void procesarVideo() {
         bufferDebug.clear();
     };
 
+    // ---------------- Teclas de la pista: N (nombre) y V (camara) ----------------
+    auto lineasMenuCamara = [&]() {
+        std::vector<std::string> lineas;
+        const auto& nombresCam = listaNombresCamaras();
+        const std::string deOtra = pista::varias() ? camaraEnUsoDe(pista::otra()) : "";
+        const int total = nombresCam.empty() ? 4 : std::min<int>(9, (int)nombresCam.size());
+        for (int i = 0; i < total; ++i) {
+            std::string l = std::to_string(i + 1) + "   ";
+            l += nombresCam.empty() ? "Camara " + std::to_string(i) : nombresCam[i];
+            if (!nombresCam.empty() && esCamaraVirtual(nombresCam[i])) l += "  (virtual)";
+            if (i == camaraAbiertaIndice) l += "  (en uso)";
+            else if (!nombresCam.empty() && !deOtra.empty() &&
+                     minusculas(nombresCam[i]) == minusculas(deOtra))
+                l += "  (" + pista::leerNombreDe(pista::otra()) + ")";
+            lineas.push_back(l);
+        }
+        return lineas;
+    };
+    auto elegirCamara = [&](int indice) {
+        camaraElegidaV = indice;
+        const auto& nombresCam = listaNombresCamaras();
+        const std::string nombreCam = indice < (int)nombresCam.size()
+                                          ? nombresCam[indice]
+                                          : "camara " + std::to_string(indice);
+        if (indice < (int)nombresCam.size()) guardarCamaraPreferida(nombresCam[indice]);
+        try {
+            cam.release();
+        } catch (const cv::Exception&) {
+        }
+        (void)ordenCamaras(true);
+        camaraViva = abrirCamara(cam);
+        if (!camaraViva) {
+            alertaHUD = "No se pudo abrir " + nombreCam + " (se reintenta)";
+        } else {
+            alertaHUD = "Camara: " + nombreCam;
+        }
+        ultimoIntento = ahoraMs();
+        // Otra imagen: la vision empieza de cero con lo que espera el marcador.
+        detectorBarra.reiniciar();
+        validador = ValidadorPinos();
+        mapaPinos = MapaPinos(MAPA_PINOS_ESPEJO, MAPA_PINOS_ATRAS_ARRIBA);
+        seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+        verificador.cancelar();
+        std::cout << alertaHUD << std::endl;
+    };
+    // Atiende N / V y lo que se teclea dentro de ellas. true = tecla usada.
+    auto atenderTeclaPista = [&](int t) -> bool {
+        if (entradaNombre.activa()) {
+            const int r = entradaNombre.procesar(t);
+            if (r == 1) {
+                nombrePista = entradaNombre.texto();
+                alertaHUD = pista::guardarNombre(nombrePista)
+                                ? "Pista renombrada: " + nombrePista
+                                : "Pista renombrada (no se pudo guardar el archivo)";
+                std::cout << alertaHUD << std::endl;
+            } else if (r == -1) {
+                alertaHUD = "Nombre de la pista sin cambios";
+            }
+            return true;
+        }
+        if (menuCamara) {
+            if (t == 27 || (t < 0 && ahoraMs() - menuCamaraDesdeMs > 30000)) {
+                menuCamara = false;
+                alertaHUD = "Seleccion de camara cancelada";
+            } else if (t >= '1' && t <= '9') {
+                const int indice = t - '1';
+                if (indice < (int)lineasMenuCamara().size()) {
+                    menuCamara = false;
+                    elegirCamara(indice);
+                }
+            }
+            return true;
+        }
+        if (t == 'n' || t == 'N') {
+            entradaNombre.empezar();
+            return true;
+        }
+        if (t == 'v' || t == 'V') {
+#ifdef _WIN32
+            listaNombresCamaras() = nombresCamaras();   // por si se conecto otra
+#endif
+            menuCamara = true;
+            menuCamaraDesdeMs = ahoraMs();
+            return true;
+        }
+        return false;
+    };
+    // Datos del tablero que dependen de la pista (nombre, teclado, menu).
+    auto completarDatosPista = [&](DatosTablero& d) {
+        datosDePista(d);
+        if (menuCamara) {
+            d.tituloMenu = (pista::varias() ? nombrePista + " - " : std::string()) +
+                           "ELIGE LA CAMARA";
+            d.menu = lineasMenuCamara();
+        }
+    };
+
     bool salir = false;
     cv::Mat frame;
     cv::Mat frameReducida;
@@ -676,12 +957,25 @@ void procesarVideo() {
 
     while (!salir) {
         if (!camaraViva) {
-            // Aviso en la ventana de la camara mientras se reintenta
-            ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoEnPantalla(ahoraMs()));
+            // Aviso en la ventana de la camara mientras se reintenta; en el
+            // tablero se avisa que se puede elegir otra camara con V.
+            DatosTablero sinCamara;
+            sinCamara.aviso = avisoEnPantalla(ahoraMs());
+            if (sinCamara.aviso.estado == AvisoPista::NINGUNO) {
+                sinCamara.aviso.estado = AvisoPista::REVISANDO;
+                sinCamara.aviso.texto = "CAMARA NO DISPONIBLE  -  V para elegir camara";
+            }
+            sinCamara.pinosEnPie = pinosEnPie;
+            sinCamara.ultimoTiro = ultimoTiro;
+            sinCamara.modoLuz = luzAzulModo ? 1 : 0;
+            completarDatosPista(sinCamara);
+            ventanas.mostrarTablero(juego, sinCamara);
             ventanas.mostrarAvisoCamara();
 
             const int t = leerTecla(200);
-            if (t == 27) {
+            if (atenderTeclaPista(t)) {
+                if (camaraViva) continue;   // se eligio una camara que abrio
+            } else if (t == 27) {
                 if (claveAtajos.activa() || confirmarTecla(t)) { salir = true; break; }
             } else if (t >= 0) {
                 confirmacion.otraTecla();
@@ -1175,6 +1469,7 @@ void procesarVideo() {
         datosTablero.mapaListo = mapaPinos.listo();
         datosTablero.modoLuz = luzAzulModo ? 1 : 0;
         datosTablero.pinos = mapaPinos.estado();
+        completarDatosPista(datosTablero);
         ventanas.mostrarTablero(juego, datosTablero);
         ventanas.mostrarCamara(frame, detecciones, validador.pines(), barraDetectada,
                                juego, estado, detector.dispositivo());
@@ -1227,6 +1522,10 @@ void procesarVideo() {
             continue;
         }
 
+        // N (nombre de la pista) y V (camara), y lo que se teclea dentro.
+        // Despues de la correccion: el valor tras C no puede abrir N ni V.
+        if (atenderTeclaPista(tecla)) continue;
+
         // R y ESC piden confirmacion: la primera pulsacion solo avisa. Con
         // contrasena la clave ya es la confirmacion: se ejecutan directo.
         if ((tecla == 27 || tecla == 'r' || tecla == 'R') && !claveAtajos.activa()) {
@@ -1239,7 +1538,7 @@ void procesarVideo() {
 
         if (tecla == 'l' || tecla == 'L') {
             luzAzulModo = !luzAzulModo;
-            std::ofstream("luz_pista.txt") << (luzAzulModo ? "azul" : "blanca") << "\n";
+            std::ofstream(pista::archivo("luz_pista.txt")) << (luzAzulModo ? "azul" : "blanca") << "\n";
             // La imagen cambia (color <-> B/N): el detector de barra por
             // movimiento empieza de cero para no ver un "destello".
             detectorBarra.reiniciar();

@@ -226,7 +226,11 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
                     const cv::Mat& logo) {
     if (lienzo.empty()) return;
     const int W = lienzo.cols, H = lienzo.rows;
-    const double u = std::min(W / 1920.0, H / 1080.0);   // unidad de diseno
+    // Unidad de diseno. Con el tablero a media pantalla (dos pistas) la
+    // ventana es angosta: se diseña sobre 1200 de ancho para que los textos
+    // no queden diminutos.
+    const bool angosto = W < H * 1.3;
+    const double u = std::min(W / (angosto ? 1200.0 : 1920.0), H / 1080.0);
     auto px = [u](double v) { return std::max(1, (int)std::lround(v * u)); };
     lienzo.setTo(FONDO);
 
@@ -241,10 +245,11 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
         fondoCab = cv::Scalar(m[0], m[1], m[2]);
     }
     cv::rectangle(lienzo, cv::Rect(0, 0, W, altoCab), fondoCab, cv::FILLED);
-    pegarLogo(lienzo, logo, 0, 0, altoCab, (int)(W * 0.62));
+    const double fraccionLogo = d.nombrePista.empty() ? 0.62 : 0.40;
+    pegarLogo(lienzo, logo, 0, 0, altoCab, (int)(W * fraccionLogo));
     if (!logo.empty()) {
         // Degradado en el borde derecho del logo hacia el color del encabezado.
-        const double esc = std::min(altoCab / (double)logo.rows, W * 0.62 / logo.cols);
+        const double esc = std::min(altoCab / (double)logo.rows, W * fraccionLogo / logo.cols);
         const int fin = std::min(W, (int)std::lround(logo.cols * esc));
         const int ancho = std::min(fin, px(160));
         for (int x = fin - ancho; x < fin; ++x) {
@@ -264,6 +269,34 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
         textoEn(lienzo, hora, W - px(36), px(40), F_NEGRITA, eH, TEXTO, grosorPara(eH), true);
         textoEn(lienzo, fecha, W - px(36), px(86), F_NORMAL, eF, TEXTO_APAGADO, grosorPara(eF),
                 true);
+    }
+
+    // Nombre de la pista (dos pistas): entre el logo y el reloj. Debajo,
+    // "TECLADO" en verde si esta pista recibe las teclas (TAB cambia).
+    if (!d.nombrePista.empty()) {
+        int finLogo = 0;
+        if (!logo.empty())
+            finLogo = std::min(W, (int)std::lround(
+                                      logo.cols * std::min(altoCab / (double)logo.rows,
+                                                           W * fraccionLogo / logo.cols)));
+        const cv::Rect zona(finLogo + px(10), 0, std::max(px(60), W - px(290) - finLogo - px(10)),
+                            altoCab);
+        const bool conTeclado = d.teclado == 1;
+        const cv::Rect zNombre(zona.x, px(8), zona.width, px(62));
+        const double eNm = escalaQueCabe(d.nombrePista, F_NEGRITA, (int)(zNombre.width * 0.95),
+                                         (int)(zNombre.height * 0.62));
+        textoCentrado(lienzo, d.nombrePista, zNombre, F_NEGRITA, eNm, conTeclado ? LIMA : TEXTO,
+                      grosorPara(eNm) + 1);
+        if (conTeclado) {
+            const std::string tk = "TECLADO";
+            const double e = escalaQueCabe(tk, F_NEGRITA, px(150), px(20));
+            int base = 0;
+            const cv::Size ts = medirTexto(tk, F_NEGRITA, e, grosorPara(e), &base);
+            const cv::Rect pill(zona.x + (zona.width - ts.width) / 2 - px(14), px(74),
+                                ts.width + px(28), px(30));
+            cv::rectangle(lienzo, pill, cv::Scalar(60, 190, 40), cv::FILLED);
+            textoCentrado(lienzo, tk, pill, F_NEGRITA, e, TEXTO, grosorPara(e));
+        }
     }
 
     // ---------------- Franja de aviso + Frame / Tiro ----------------
@@ -486,5 +519,34 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
         cv::circle(lienzo, cv::Point(pie.x + pie.width - px(14) - w - px(12), yInd), px(5),
                    azul ? cv::Scalar(255, 160, 40) : cv::Scalar(235, 235, 235), cv::FILLED,
                    cv::LINE_AA);
+    }
+
+    // Pista con el teclado: marco verde alrededor de todo el tablero.
+    if (d.teclado == 1)
+        cv::rectangle(lienzo, cv::Rect(0, 0, W, H), cv::Scalar(60, 190, 40), px(10));
+
+    // Menu (p. ej. elegir camara): recuadro al centro con una linea por opcion.
+    if (!d.menu.empty()) {
+        const int altoLinea = px(52);
+        const int n = (int)d.menu.size() + 2;
+        cv::Rect caja(W / 14, 0, W - 2 * (W / 14), altoLinea * n + px(30));
+        caja.y = std::max(0, (H - caja.height) / 2);
+        caja &= cv::Rect(0, 0, W, H);
+        rellenoTranslucido(lienzo, caja, cv::Scalar(70, 20, 20), 0.94);
+        cv::rectangle(lienzo, caja, LIMA, px(3));
+        const double eT = escalaQueCabe(d.tituloMenu, F_NEGRITA, caja.width - px(40), px(32));
+        textoEn(lienzo, d.tituloMenu, caja.x + px(20), caja.y + px(15) + altoLinea / 2, F_NEGRITA,
+                eT, LIMA, grosorPara(eT));
+        for (int i = 0; i < (int)d.menu.size(); ++i) {
+            const double e = escalaQueCabe(d.menu[i], F_NORMAL, caja.width - px(60), px(28));
+            textoEn(lienzo, d.menu[i], caja.x + px(36), caja.y + px(15) + altoLinea * (i + 1) +
+                                                             altoLinea / 2,
+                    F_NORMAL, std::min(e, eT), TEXTO, grosorPara(std::min(e, eT)));
+        }
+        const std::string ayuda = "Numero = elegir    ESC = cancelar";
+        const double eA = escalaQueCabe(ayuda, F_NORMAL, caja.width - px(40), px(22));
+        textoEn(lienzo, ayuda, caja.x + px(20),
+                caja.y + px(15) + altoLinea * (n - 1) + altoLinea / 2, F_NORMAL, eA,
+                TEXTO_APAGADO, grosorPara(eA));
     }
 }

@@ -7,7 +7,7 @@
 
 // ------------------------------------------------------------------
 // Contrasena para los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER,
-// ESPACIO, P y L). Evita que un jugador cambie el marcador o pause la partida.
+// ESPACIO, P, L, N y V). TAB (cambiar de pista) no la pide. Evita que un jugador cambie el marcador o pause la partida.
 //
 // - CADA atajo pide la clave: la pulsacion abre "CLAVE: ____", se teclea la
 //   clave y ENTER, y si es correcta se ejecuta ese atajo y nada mas. El
@@ -21,6 +21,8 @@
 //   clave_atajos.txt junto al .exe.
 // - La clave sale de clave_atajos.txt; si no existe, de la variable de
 //   entorno BOLICHEIA_CLAVE (en el .bat) y si no, de CLAVE_ATAJOS.
+// - Con 2 pistas el archivo es el mismo: antes de pedir la clave se vuelve a
+//   leer, asi un cambio hecho en una pista vale tambien en la otra.
 // ------------------------------------------------------------------
 class ClaveAtajos {
 public:
@@ -57,6 +59,7 @@ public:
         case 27: case 13: case ' ':
         case 'r': case 'R': case 'c': case 'C': case 'z': case 'Z':
         case 't': case 'T': case 'p': case 'P': case 'l': case 'L':
+        case 'n': case 'N': case 'v': case 'V':
         case TECLA_CAMBIO: case 'K':
             return true;
         default:
@@ -96,6 +99,7 @@ public:
 
         if (!pidiendo_) {
             if (!esAtajo(tecla)) return -1;
+            recargar();
             pidiendo_ = true;
             pendiente_ = tecla;
             escrito_.clear();
@@ -218,6 +222,17 @@ private:
             escrito_ += (char)tecla;
         }
         return -1;
+    }
+
+    // La otra pista pudo cambiar la clave (mismo archivo).
+    void recargar() {
+        if (archivo_.empty()) return;
+        std::ifstream f(archivo_);
+        std::string c;
+        if (f && std::getline(f, c)) {
+            while (!c.empty() && (c.back() == '\r' || c.back() == ' ')) c.pop_back();
+            if (!c.empty()) clave_ = c;
+        }
     }
 
     void cancelar() {

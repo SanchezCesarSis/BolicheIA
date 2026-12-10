@@ -27,6 +27,12 @@ struct DatosTablero {
     bool mapaListo = false;     // se sabe que pino es cual
     int modoLuz = -1;           // indicador discreto: 1 luz azul (color), 0 blanca (B/N)
     std::time_t ahora = 0;      // hora para el reloj (0 = hora actual)
+    // Dos pistas en una PC (pista.h). nombrePista vacio = una sola pista.
+    std::string nombrePista;    // "PISTA 1" (tecla N lo cambia), en el encabezado
+    int teclado = -1;           // 1 = esta pista tiene el teclado (marco verde), 0 = no
+    // Menu sobre el tablero (p. ej. elegir camara con V). Vacio = sin menu.
+    std::string tituloMenu;
+    std::vector<std::string> menu;
     DatosTablero() { pinos.fill(-1); }
 };
 

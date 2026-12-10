@@ -15,6 +15,11 @@ struct RepartoPantallas {
     cv::Rect monitorTablero;
     cv::Rect monitorCamara;
     bool tableroEnSecundario = false;
+    // Dos pistas (pista.h): mitad del area util del monitor del tablero que
+    // le toca a esta pista (Pista 1 izquierda, Pista 2 derecha). Con una sola
+    // pista queda vacio y el tablero va maximizado como siempre.
+    cv::Rect zonaPista;
+    cv::Rect zonaCamara;   // ventana de la camara de esta pista (al fondo)
 };
 
 RepartoPantallas repartirPantallas();
@@ -22,6 +27,9 @@ RepartoPantallas repartirPantallas();
 // Preguntas de inicio en la interfaz: cantidad de jugadores (4 a 8) y el
 // nombre de cada uno. ESC cancela y juega con 4 jugadores por defecto.
 std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor);
+
+// Mitad n (1 = izquierda, 2 = derecha) de un rectangulo de pantalla.
+cv::Rect mitadPantalla(const cv::Rect& r, int n);
 
 // Estado que la aplicacion entrega a la ventana de la camara para el HUD.
 // Aviso para los jugadores: cuando esperar y cuando tirar, mas el resultado
@@ -100,6 +108,11 @@ public:
                        const std::string& dispositivo);
     void mostrarAvisoCamara();
     void traerTableroAlFrente() const;
+    // Dos pistas: esta pista tiene el teclado (su tablero, su camara o su
+    // configuracion es la ventana activa).
+    bool tieneTeclado() const;
+    // TAB: pasa el teclado al tablero de la otra pista. false si no esta abierta.
+    bool activarOtraPista() const;
     int esperarTecla(int ms) const;
     void cerrar() const;
 

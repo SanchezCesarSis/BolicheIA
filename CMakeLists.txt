@@ -35,6 +35,7 @@ add_executable(Boliche_inteligente
         interfaz/interfaz.h
         interfaz/aviso_pista.h
         interfaz/clave_atajos.h
+        interfaz/pista.h
         interfaz/tablero.cpp
         interfaz/tablero.h
         interfaz/texto.h

@@ -10,6 +10,7 @@
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
 #include "interfaz/clave_atajos.h"
+#include "interfaz/pista.h"
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
 #include "vision/franjas_pinos.h"
@@ -19,6 +20,7 @@
 #include "vision/verificador_acomodo.h"
 
 #include <cstdio>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -1173,8 +1175,76 @@ void pruebasFranjas() {
               "franjas: una raya suelta del piso no es un pino", "");
 }
 
+// Dos pistas en una PC: nombre de pista (N), atajos N/V/TAB, archivos por
+// pista y tablero a media pantalla.
+void pruebasDosPistas() {
+    {
+        pista::EntradaNombre e;
+        e.empezar();
+        for (int t : {'l', 'i', 'g', 'a', ' ', ' ', '2', '-', '!'}) e.procesar(t);
+        comprobar(e.texto() == "LIGA 2", "pista: nombre en mayusculas, sin simbolos ni doble espacio",
+                  e.texto());
+        comprobar(e.procesar(13) == 1 && !e.activa(), "pista: ENTER guarda el nombre", "");
+        e.empezar();
+        comprobar(e.procesar(' ') == 0 && e.texto().empty(), "pista: no empieza con espacio", "");
+        comprobar(e.procesar(13) == 0 && e.activa(), "pista: nombre vacio no se acepta", "");
+        for (int i = 0; i < 20; ++i) e.procesar('A');
+        comprobar(e.texto().size() == pista::MAX_NOMBRE, "pista: nombre maximo 12", e.texto());
+        e.procesar(8);
+        comprobar(e.texto().size() == pista::MAX_NOMBRE - 1, "pista: RETROCESO borra", "");
+        comprobar(e.procesar(27) == -1 && !e.activa(), "pista: ESC cancela", "");
+    }
+    {
+        comprobar(pista::archivoDe("luz_pista.txt", 1) == "luz_pista.txt" &&
+                      pista::archivoDe("luz_pista.txt", 2) == "pista2_luz_pista.txt",
+                  "pista: Pista 1 conserva sus archivos, Pista 2 usa pista2_", "");
+        comprobar(pista::nombrePorDefecto(2) == "PISTA 2", "pista: nombre por defecto", "");
+        if (pista::varias())
+            comprobar(pista::tituloDe("Tablero", 2) == "Tablero - Boliche IA - Pista 2",
+                      "pista: titulo de ventana por pista", pista::tituloDe("Tablero", 2));
+    }
+    {
+        ClaveAtajos c("2026");
+        comprobar(c.filtrar('n', 1000) == -1 && c.pidiendo(), "pista: N pide la clave", "");
+        for (char ch : std::string("2026")) c.filtrar(ch, 1100);
+        comprobar(c.filtrar(13, 1200) == 'n', "pista: N con clave abre el nombre", "");
+        comprobar(c.filtrar('V', 2000) == -1 && c.pidiendo(), "pista: V pide la clave", "");
+        c.filtrar(27, 2100);
+        comprobar(c.filtrar(9, 3000) == -1 && !c.pidiendo(), "pista: TAB no pide clave", "");
+    }
+    {
+        // La otra pista cambio la clave en el archivo compartido.
+        const char* archivo = "test_clave_dos_pistas.txt";
+        std::ofstream(archivo) << "2026\n";
+        ClaveAtajos c("2026", archivo);
+        std::ofstream(archivo, std::ios::trunc) << "9999\n";
+        c.filtrar('p', 1000);
+        for (char ch : std::string("9999")) c.filtrar(ch, 1100);
+        comprobar(c.filtrar(13, 1200) == 'p', "pista: la clave cambiada en la otra pista vale aqui",
+                  "");
+        std::remove(archivo);
+    }
+    {
+        BowlingGame juego({"ANA", "LUIS"});
+        DatosTablero d;
+        d.nombrePista = "PISTA 2";
+        d.teclado = 1;
+        d.tituloMenu = "ELIGE LA CAMARA";
+        d.menu = {"1   Camara A", "2   Camara B  (en uso)"};
+        cv::Mat lienzo(1000, 952, CV_8UC3);
+        dibujarTablero(lienzo, juego, d, cv::Mat());
+        const cv::Vec3b borde = lienzo.at<cv::Vec3b>(500, 1);
+        comprobar(borde == cv::Vec3b(60, 190, 40), "pista: marco verde en la pista con teclado", "");
+        d.teclado = 0;
+        dibujarTablero(lienzo, juego, d, cv::Mat());
+        comprobar(lienzo.at<cv::Vec3b>(500, 1) != cv::Vec3b(60, 190, 40),
+                  "pista: sin marco en la pista sin teclado", "");
+    }
+}
+
 int main() {
     pruebasClaveAtajos();
+    pruebasDosPistas();
     pruebasFranjas();
     pruebasRepetirTiro();
     pruebasSeguimiento();

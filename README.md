@@ -59,9 +59,24 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
 | `L` | **Luz de la pista:** cambia entre luz AZUL (cámara a color, pinos de `pinos.onnx` + franjas rojas del cuello) y luz BLANCA (cámara en B/N, igual que la versión estable). Se recuerda en `luz_pista.txt` junto al .exe; `BOLICHEIA_LUZ=azul|blanca` manda. El tablero lo muestra abajo a la derecha (punto y "LUZ AZUL" o "LUZ BLANCA") |
 | `Ctrl`+`K` (o `Shift`+`K`) | **Cambiar la contraseña** sin tocar código: pide la clave actual, luego la nueva dos veces (mínimo 4 caracteres, `Esc` cancela). Se guarda en `clave_atajos.txt` junto al .exe y vale desde ese momento |
+| `N` | **Nombre de la pista:** se escribe el nombre nuevo (A-Z, 0-9 y espacio, máx. 12) y `Enter` lo guarda (`Esc` cancela). Sale en el encabezado del tablero y se guarda en `nombre_pista.txt` (Pista 2: `pista2_nombre_pista.txt`) |
+| `V` | **Elegir la cámara:** muestra en el tablero la lista de cámaras con su número ("en uso" = la de esta pista; entre paréntesis la de la otra pista). Se pulsa el número y la cámara se abre en el momento; se recuerda por nombre para esta pista. `Esc` cancela |
+| `Tab` | **Dos pistas:** pasa el teclado a la otra pista. **No pide contraseña** |
 | `P` | **Pausa:** congela la visión (no cuenta ni registra tiros) y muestra "JUEGO EN PAUSA". `P` otra vez reanuda; al reanudar la visión empieza de cero con lo que espera el marcador |
 
-**Contraseña de los atajos.** Todas las teclas de la tabla (también `L` y `P`) piden contraseña para que ningún jugador las use: la primera pulsación abre `CLAVE: ____` en la banda morada; se teclea la clave y `Enter` (`Esc` cancela, `Retroceso` borra). Si es correcta se ejecuta solo esa tecla; **cada atajo vuelve a pedir la clave**. Con clave, `R` y `ESC` ya no piden doble pulsación (la clave es la confirmación). Única excepción: el valor que se teclea después de `C` pasa sin clave. Con 3 claves incorrectas el teclado se bloquea 30 s. La clave sale de `clave_atajos.txt` (la que se pone con `Ctrl`+`K`); si no existe, de `BOLICHEIA_CLAVE` en el `.bat`, y si no, de `CLAVE_ATAJOS` en `configuracion.h` (**2026** por defecto). Para volver a la de fábrica basta borrar `clave_atajos.txt`.
+**Contraseña de los atajos.** Todas las teclas de la tabla (también `L`, `P`, `N` y `V`; menos `Tab`) piden contraseña para que ningún jugador las use: la primera pulsación abre `CLAVE: ____` en la banda morada; se teclea la clave y `Enter` (`Esc` cancela, `Retroceso` borra). Si es correcta se ejecuta solo esa tecla; **cada atajo vuelve a pedir la clave**. Con clave, `R` y `ESC` ya no piden doble pulsación (la clave es la confirmación). Única excepción: el valor que se teclea después de `C` pasa sin clave. Con 3 claves incorrectas el teclado se bloquea 30 s. La clave sale de `clave_atajos.txt` (la que se pone con `Ctrl`+`K`); si no existe, de `BOLICHEIA_CLAVE` en el `.bat`, y si no, de `CLAVE_ATAJOS` en `configuracion.h` (**2026** por defecto). Para volver a la de fábrica basta borrar `clave_atajos.txt`.
+
+### Dos pistas en una PC y un solo monitor
+
+Desde el 10/12/2026 (`version-cesar`) una PC atiende **2 pistas** (`NUMERO_PISTAS=2` en `configuracion.h`; `set BOLICHEIA_PISTAS=1` en el `.bat` vuelve a una sola pista con el tablero maximizado).
+
+- Se abre el programa una vez: esa es la **Pista 1**, y ella abre la **Pista 2** (el mismo .exe con `BOLICHEIA_PISTA=2`, con su consola minimizada). Cada pista es un proceso con su cámara, su IA y su partida. Si se vuelve a abrir el .exe, no se duplica: trae al frente la pista ya abierta.
+- **Pantalla:** el tablero de la Pista 1 ocupa la mitad izquierda y el de la Pista 2 la derecha (área útil, sin la barra de tareas). El encabezado muestra el nombre de la pista. Las ventanas de cámara quedan al fondo, cada una en su mitad.
+- **Teclado:** las teclas van a la pista activa. La pista activa tiene **marco verde** y la etiqueta **TECLADO** bajo su nombre. `Tab` pasa a la otra pista. Al pedir la clave la banda dice en qué pista se está tecleando ("PISTA 2:  CLAVE: ...").
+- **Configuración en orden:** primero pregunta la Pista 1; la Pista 2 muestra "ESPERANDO LA CONFIGURACION DE PISTA 1" y pregunta cuando la Pista 1 termina. Cada configuración se centra en su mitad y solo recupera el foco dentro de su propia pista.
+- **Archivos por pista:** la Pista 1 usa los nombres de siempre; la Pista 2 les antepone `pista2_` (`pista2_luz_pista.txt`, `pista2_nombre_pista.txt`, `pista2_depuracion\`, `%LOCALAPPDATA%\BolicheIA\pista2_camara_preferida.txt`). La **contraseña es una sola** (`clave_atajos.txt`): si se cambia con `Ctrl`+`K` en una pista, vale en las dos.
+- **Cámaras:** sin preferencia guardada, la Pista 1 toma la cámara USB/externa mejor puntuada y la Pista 2 la siguiente que no sea la de la Pista 1. `V` elige a mano (y desde ese momento esa pista usa solo esa cámara, sin tomar la de la otra si se desconecta). `BOLICHEIA_CAMARA` fuerza la de la Pista 1 y `BOLICHEIA_CAMARA2` la de la Pista 2.
+- La GPU carga los modelos dos veces (uno por pista).
 
 ### Desplegar en otra PC (empaquetar.bat)
 
@@ -818,6 +833,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 10/12/2026 (g) | **version-cesar.** Dos pistas en una PC con un solo monitor (§2 "Dos pistas"): la Pista 1 abre la Pista 2, tableros a media pantalla, `Tab` cambia la pista activa (marco verde + TECLADO), configuración en orden, archivos por pista y clave compartida. Atajos nuevos con clave: `N` renombra la pista y `V` elige la cámara (`interfaz/pista.h`). |
 | 10/12/2026 (f) | **hilo-final-version-pendiente.** El tablero ya no abre en fullscreen: abre maximizado en modo ventana (con barra de título) en su monitor. `TABLERO_FULLSCREEN=true` vuelve al fullscreen. |
 | 10/12/2026 (e) | **hilo-final-version-pendiente.** Ventanas (Windows): la cámara se queda siempre al fondo (vuelve sola si alguien la activa). La configuración se centra sobre el tablero y queda enlazada a él (ventana propiedad del tablero, siempre encima, el tablero no acepta clics y la configuración recupera el foco) hasta que termina. |
 | 10/12/2026 (d) | **hilo-final-version-pendiente.** Jugadores de 1 a 8 (`MIN_JUGADORES=1`). `ESC` en la configuración sigue arrancando con 4 (`JUGADORES_POR_DEFECTO`). Con 1-3 jugadores la tabla del tablero no estira las filas: queda centrada con el alto de fila de 4. |
