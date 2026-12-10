@@ -35,6 +35,7 @@ struct ResultadoFranjas {
     std::vector<CuelloPino> cuellos;    // pares de franjas encontrados
     std::vector<cv::Rect> cajasNuevas;  // pinos que la IA no tenia
     int confirmadas = 0;                // cajas de la IA con su cuello
+    std::vector<cv::Rect> cajasConCuello;  // esas cajas (cada una con un cuello distinto)
 };
 
 namespace franjas {
@@ -170,6 +171,7 @@ inline ResultadoFranjas pinosPorFranjas(const cv::Mat& bgr, const std::vector<cv
         cuelloUsado[p.cuello] = true;
         ++res.confirmadas;
         const cv::Rect& caja = cajasIA[p.caja];
+        res.cajasConCuello.push_back(caja);
         const CuelloPino& cu = res.cuellos[p.cuello];
         const double w = std::max(1, cu.arriba.width);
         rAncho.push_back(caja.width / w);

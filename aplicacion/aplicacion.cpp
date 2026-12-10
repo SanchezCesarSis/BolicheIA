@@ -833,7 +833,17 @@ void procesarVideo() {
             } else {
                 cajasFranja.clear();
             }
-            validador.protegerCajas(cajasFranja);
+            // Protegidas = no se fusionan en el validador: las cajas nuevas y
+            // las de la IA que tienen SU PROPIO cuello. Dos cajas con cuellos
+            // distintos son dos pinos aunque una parezca la mitad de la otra
+            // (el 5 detras del 1, el 9 detras del 3).
+            {
+                std::vector<cv::Rect> protegidas = cajasFranja;
+                if (luzAzulModo)
+                    protegidas.insert(protegidas.end(), franjasCuadro.cajasConCuello.begin(),
+                                      franjasCuadro.cajasConCuello.end());
+                validador.protegerCajas(protegidas);
+            }
 
             // La barra real es azul con rayas magenta: si la IA no la ve,
             // se busca su firma de color en la imagen real. Con la camara en

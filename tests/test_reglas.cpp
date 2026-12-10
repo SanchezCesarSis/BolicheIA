@@ -1097,6 +1097,24 @@ void pruebasFranjas() {
                   "sin=" + std::to_string(nSin) + " con=" + std::to_string(nCon));
     }
 
+    // La IA ve los 10, pero dos cajas (el 1 y el de atras) se fusionaban en
+    // el validador. Cada una tiene su cuello: protegidas no se juntan.
+    {
+        std::vector<cv::Point> cs = {{690, 300}, {690, 430}};   // detras del 1 y el 1
+        const cv::Mat im = cuadroAzul(cs, 30, false);
+        const cv::Rect detras(660, 240, 60, 200), uno(640, 380, 100, 330);
+        std::vector<cv::Rect> iaDos = {detras, uno};
+        const ResultadoFranjas rr = pinosPorFranjas(im, iaDos, 10);
+        ValidadorPinos v;
+        v.protegerCajas(rr.cajasConCuello);
+        int n = 0;
+        for (int64_t t = 0; t < 3000; t += 33) n = v.actualizar(iaDos, t, false);
+        comprobar(rr.cajasConCuello.size() == 2 && n == 2,
+                  "franjas: cajas de la IA con su propio cuello no se fusionan",
+                  "conCuello=" + std::to_string(rr.cajasConCuello.size()) + " validados=" +
+                      std::to_string(n));
+    }
+
     // Pinos caidos: no hay pares de franjas horizontales -> nada nuevo.
     const cv::Mat vacio = cuadroAzul({}, w, true);
     std::vector<cv::Rect> tres = {cajaDe(cuellos[0]), cajaDe(cuellos[2]), cajaDe(cuellos[3])};
