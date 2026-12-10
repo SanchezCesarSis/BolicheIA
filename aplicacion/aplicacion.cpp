@@ -421,14 +421,6 @@ bool abrirCamara(cv::VideoCapture& cam) {
 }
 
 #ifdef _WIN32
-// La Pista 2 pregunta su configuracion cuando la Pista 1 termino la suya
-// (evento con nombre compartido por los dos procesos).
-HANDLE eventoConfiguracionPista1() {
-    static HANDLE h =
-        CreateEventW(nullptr, TRUE, FALSE, L"Local\\BolicheIA_ConfiguracionPista1");
-    return h;
-}
-
 // Una sola copia de cada pista: si ya esta abierta, se trae al frente.
 bool pistaYaAbierta() {
     const std::wstring nombre = L"Local\\BolicheIA_Pista" + std::to_wstring(pista::numero());
@@ -487,7 +479,6 @@ void procesarVideo() {
             if (SUCCEEDED(comIniciado)) CoUninitialize();
             return;
         }
-        if (pista::numero() == 1) (void)eventoConfiguracionPista1();
     }
     // Se enumeran al arrancar para dejar claro en consola que camara se usara.
     (void)ordenCamaras();
@@ -526,27 +517,6 @@ void procesarVideo() {
     }
     ventanas.esperarTecla(1);
 
-#ifdef _WIN32
-    // Pista 2: espera a que la Pista 1 termine su configuracion (una sola
-    // ventana de configuracion a la vez). TAB pasa a la Pista 1.
-    if (pista::varias() && pista::numero() == 2) {
-        HANDLE listo = eventoConfiguracionPista1();
-        const int64_t desde = ahoraMs();
-        while (listo && WaitForSingleObject(listo, 0) != WAIT_OBJECT_0) {
-            // Sin Pista 1 abierta (se cerro o solo se abrio la 2): no se espera.
-            if (ahoraMs() - desde > 4000 &&
-                !FindWindowW(nullptr, pista::ancho(pista::tituloDe("Tablero", 1)).c_str()))
-                break;
-            DatosTablero d;
-            datosDePista(d);
-            d.aviso.estado = AvisoPista::ESPERE;
-            d.aviso.texto = "ESPERANDO LA CONFIGURACION DE " + pista::leerNombreDe(1);
-            ventanas.mostrarTablero(juego, d);
-            if (ventanas.esperarTecla(100) == 9) ventanas.activarOtraPista();
-        }
-    }
-#endif
-
     // ------------------------------------------------------------------
     // Preguntas de inicio en la interfaz: cantidad de jugadores (de 1 a 8)
     // y el nombre de cada uno.
@@ -554,14 +524,6 @@ void procesarVideo() {
     const std::vector<std::string> nombres = pedirConfiguracionInterfaz(
         pista::varias() && !reparto.zonaPista.empty() ? reparto.zonaPista
                                                       : reparto.monitorTablero);
-#ifdef _WIN32
-    if (pista::varias() && pista::numero() == 1) {
-        // Turno de la Pista 2: se le permite tomar el teclado para su
-        // configuracion.
-        AllowSetForegroundWindow(ASFW_ANY);
-        if (HANDLE e = eventoConfiguracionPista1()) SetEvent(e);
-    }
-#endif
     juego = BowlingGame(nombres);
     ventanas.ajustarEscala((int)nombres.size());
 

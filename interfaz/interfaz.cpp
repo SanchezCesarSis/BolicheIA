@@ -40,6 +40,26 @@ bool focoEnEsteProceso() {
 }
 #endif
 
+// Pasa el teclado a la pista n: a su configuracion si esta abierta, si no
+// a su tablero. false si esa pista no esta abierta.
+bool activarPista(int n) {
+    if (!pista::varias()) return false;
+#ifdef _WIN32
+    HWND tab = ventanaPorTitulo(pista::tituloDe("Tablero", n));
+    HWND cfg = ventanaPorTitulo(pista::tituloDe("Configuracion", n));
+    HWND destino = cfg ? cfg : tab;
+    if (!destino) return false;
+    if (IsIconic(destino)) ShowWindow(destino, SW_RESTORE);
+    // Somos la ventana activa: Windows nos deja pasar el foco a otro proceso.
+    AllowSetForegroundWindow(ASFW_ANY);
+    SetForegroundWindow(destino);
+    return true;
+#else
+    (void)n;
+    return false;
+#endif
+}
+
 void camaraAlFondo() {
 #ifdef _WIN32
     HWND h = ventanaPorTitulo(pista::titulo("Camara"));
@@ -62,7 +82,10 @@ struct EnlaceConfiguracion {
             SetWindowLongPtrW(cfg, GWLP_HWNDPARENT, (LONG_PTR)tab);
             EnableWindow(tab, FALSE);
         }
-        if (cfg) SetForegroundWindow(cfg);
+        // Con 2 pistas las dos configuraciones salen a la vez, cada una en
+        // su mitad; al arrancar el teclado lo tiene la Pista 1 (TAB cambia).
+        if (cfg && (!pista::varias() || pista::numero() == 1 || focoEnEsteProceso()))
+            SetForegroundWindow(cfg);
         mantener();
     }
     // Llamar en cada vuelta del ciclo de configuracion.
@@ -296,6 +319,11 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
         enlace.mantener();
 
         int tecla = cv::waitKey(30);
+        // TAB: el teclado pasa a la otra pista (su configuracion o su tablero).
+        if (tecla == 9) {
+            activarPista(pista::otra());
+            continue;
+        }
         if (tecla == 27) {                    // ESC: cancelar
             cv::destroyWindow(VENTANA_CFG);
             std::cout << "Configuracion cancelada: " << JUGADORES_POR_DEFECTO
@@ -781,23 +809,7 @@ bool VentanasJuego::tieneTeclado() const {
 #endif
 }
 
-bool VentanasJuego::activarOtraPista() const {
-    if (!pista::varias()) return false;
-#ifdef _WIN32
-    HWND otra = ventanaPorTitulo(pista::tituloDe("Tablero", pista::otra()));
-    if (!otra) return false;
-    // Si la otra pista tiene abierta su configuracion, el teclado va ahi.
-    HWND cfg = ventanaPorTitulo(pista::tituloDe("Configuracion", pista::otra()));
-    HWND destino = cfg ? cfg : otra;
-    if (IsIconic(destino)) ShowWindow(destino, SW_RESTORE);
-    // Somos la ventana activa: Windows nos deja pasar el foco a otro proceso.
-    AllowSetForegroundWindow(ASFW_ANY);
-    SetForegroundWindow(destino);
-    return true;
-#else
-    return false;
-#endif
-}
+bool VentanasJuego::activarOtraPista() const { return activarPista(pista::otra()); }
 
 int VentanasJuego::esperarTecla(int ms) const {
     return cv::waitKey(ms);
