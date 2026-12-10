@@ -217,10 +217,13 @@ RepartoPantallas repartirPantallas() {
     // Dos pistas: cada tablero en su mitad del area util (sin la barra de
     // tareas) del monitor del tablero; cada camara en su mitad, al fondo.
     if (pista::varias()) {
+        // Sin bordes: el monitor completo (tapa la barra de tareas). Con
+        // bordes: el area util (sin la barra de tareas).
         cv::Rect util = reparto.monitorTablero;
 #ifdef _WIN32
-        for (const auto& m : enumerarMonitores())
-            if (m.rect == reparto.monitorTablero) util = m.trabajo;
+        if (!DOS_PISTAS_SIN_BORDES)
+            for (const auto& m : enumerarMonitores())
+                if (m.rect == reparto.monitorTablero) util = m.trabajo;
 #endif
         reparto.zonaPista = mitadPantalla(util, pista::numero());
         reparto.zonaCamara = mitadPantalla(reparto.monitorCamara, pista::numero());
@@ -431,13 +434,30 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
     cv::resizeWindow(ventanaTablero_, anchoTab_, altoTab_);
     if (dosPistas) {
 #ifdef _WIN32
-        // Media pantalla: la ventana completa (con su barra de titulo) ocupa
-        // exactamente su mitad; el dibujo se hace al tamano del area interior.
+        // Media pantalla: la ventana ocupa exactamente su mitad; el dibujo se
+        // hace al tamano del area interior. Sin bordes (DOS_PISTAS_SIN_BORDES)
+        // se quitan barra de titulo y marco y la ventana queda "siempre
+        // encima" para tapar la barra de tareas, como un fullscreen a medias.
         HWND hTab = ventanaPorTitulo(ventanaTablero_);
         if (hTab) {
             ShowWindow(hTab, SW_RESTORE);
-            SetWindowPos(hTab, HWND_TOP, zonaTab.x, zonaTab.y, zonaTab.width, zonaTab.height,
-                         SWP_SHOWWINDOW | SWP_NOACTIVATE);
+            HWND orden = HWND_TOP;
+            UINT banderas = SWP_SHOWWINDOW | SWP_NOACTIVATE;
+            if (DOS_PISTAS_SIN_BORDES) {
+                LONG_PTR estilo = GetWindowLongPtrW(hTab, GWL_STYLE);
+                estilo &= ~(LONG_PTR)(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU |
+                                      WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_BORDER |
+                                      WS_DLGFRAME);
+                estilo |= WS_POPUP;
+                SetWindowLongPtrW(hTab, GWL_STYLE, estilo);
+                LONG_PTR ext = GetWindowLongPtrW(hTab, GWL_EXSTYLE);
+                ext &= ~(LONG_PTR)(WS_EX_CLIENTEDGE | WS_EX_WINDOWEDGE | WS_EX_DLGMODALFRAME);
+                SetWindowLongPtrW(hTab, GWL_EXSTYLE, ext);
+                orden = HWND_TOPMOST;
+                banderas |= SWP_FRAMECHANGED;
+            }
+            SetWindowPos(hTab, orden, zonaTab.x, zonaTab.y, zonaTab.width, zonaTab.height,
+                         banderas);
             RECT cr{};
             if (GetClientRect(hTab, &cr) && cr.right > 200 && cr.bottom > 200) {
                 anchoTab_ = cr.right;

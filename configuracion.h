@@ -104,6 +104,11 @@ inline constexpr bool TABLERO_FULLSCREEN = false;
 // la pista que recibe el teclado. BOLICHEIA_PISTAS=1 en el .bat vuelve a una
 // sola pista (tablero maximizado como antes).
 inline constexpr int NUMERO_PISTAS = 2;
+// Dos pistas: cada tablero sin barra de titulo ni bordes, pegado a su mitad
+// del monitor completo y encima de la barra de tareas (se ve como un
+// fullscreen partido en dos; pedido de Aiden 10/12/2026). false = ventanas
+// normales en la mitad del area util, con la barra de tareas visible.
+inline constexpr bool DOS_PISTAS_SIN_BORDES = true;
 
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 1;
