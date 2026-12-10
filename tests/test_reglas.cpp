@@ -9,6 +9,7 @@
 
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
+#include "interfaz/clave_atajos.h"
 #include "interfaz/tablero.h"
 #include "vision/mapa_pinos.h"
 #include "marcador.h"
@@ -968,7 +969,57 @@ void pruebasRepetirTiro() {
     }
 }
 
+void pruebasClaveAtajos() {
+    auto escribir = [](ClaveAtajos& c, const std::string& s, int64_t t) {
+        int r = -1;
+        for (char ch : s) r = c.filtrar(ch, t);
+        return r;
+    };
+    {
+        ClaveAtajos c("2026");
+        const int r = c.filtrar('r', 1000);
+        comprobar(r == -1 && c.pidiendo(), "clave: atajo bloqueado pide clave",
+                  "r=" + std::to_string(r));
+        escribir(c, "2026", 1100);
+        const int ok = c.filtrar(13, 1200);
+        comprobar(ok == 'r', "clave: correcta ejecuta el atajo pulsado",
+                  "devuelve=" + std::to_string(ok));
+        comprobar(c.filtrar('5', 2000) == '5', "clave: desbloqueado deja pasar teclas", "");
+        comprobar(c.filtrar('5', 2000 + ClaveAtajos::MS_DESBLOQUEO + 1) == -1,
+                  "clave: se vuelve a bloquear tras el tiempo", "");
+    }
+    {
+        ClaveAtajos c("2026");
+        c.filtrar('7', 1000);
+        escribir(c, "1111", 1100);
+        const int r = c.filtrar(13, 1200);
+        comprobar(r == -1 && !c.pidiendo() && c.mensaje() == "Clave incorrecta",
+                  "clave: incorrecta no ejecuta (el 7 no se apunta)", c.mensaje());
+        for (int i = 0; i < 2; ++i) {
+            c.filtrar('7', 1300);
+            escribir(c, "0000", 1300);
+            c.filtrar(13, 1300);
+        }
+        c.filtrar('7', 1400);
+        comprobar(!c.pidiendo(), "clave: 3 fallos bloquean el teclado", c.mensaje());
+        c.filtrar('7', 1400 + ClaveAtajos::MS_CASTIGO + 1);
+        comprobar(c.pidiendo(), "clave: tras el castigo se puede volver a intentar", "");
+    }
+    {
+        ClaveAtajos c("2026");
+        c.filtrar('a', 1000);
+        comprobar(!c.pidiendo(), "clave: tecla que no es atajo se ignora", "");
+        c.filtrar('p', 1000);
+        c.filtrar(27, 1100);
+        comprobar(!c.pidiendo() && c.filtrar('p', 1200) == -1,
+                  "clave: ESC cancela y sigue bloqueado", "");
+        ClaveAtajos sin("");
+        comprobar(sin.filtrar('r', 1000) == 'r', "clave: vacia = sin bloqueo", "");
+    }
+}
+
 int main() {
+    pruebasClaveAtajos();
     pruebasRepetirTiro();
     pruebasSeguimiento();
     pruebasCasosLimite();

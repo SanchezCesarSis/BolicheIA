@@ -40,6 +40,7 @@ echo Copiando programa, DLL, modelo y logo...
 copy /y "%BUILD%\Boliche_inteligente.exe" "%DEST%\" >nul
 copy /y "%BUILD%\*.dll" "%DEST%\" >nul
 copy /y "bolos.onnx" "%DEST%\" >nul || (echo Falta bolos.onnx & pause & exit /b 1)
+if exist "pinos.onnx" copy /y "pinos.onnx" "%DEST%\" >nul
 if exist "logo.png" copy /y "logo.png" "%DEST%\" >nul
 
 rem Runtime de Visual C++ junto al .exe (la otra PC no necesita instalarlo)

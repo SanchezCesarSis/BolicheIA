@@ -23,6 +23,14 @@ inline constexpr float UMBRAL_BOLA = 0.08f;
 inline constexpr float UMBRAL_BOLO = 0.45f;
 inline constexpr float UMBRAL_BARRA = 0.45f;
 
+// Segundo modelo SOLO de pinos (pinos.onnx, exportado de "noboa noboa.pt",
+// YOLOv8n de una clase entrenado con fotos A COLOR de la pista y luz azul).
+// Si pinos.onnx esta junto al .exe, los pinos salen de ese modelo con el
+// cuadro a color (antes del filtro B/N); bolos.onnx sigue dando la bola y la
+// barra. Sin el archivo, o con BOLICHEIA_PINOS_COLOR=0, todo queda como antes.
+// Umbral propio: BOLICHEIA_UMBRAL_PINO_COLOR.
+inline constexpr float UMBRAL_PINO_COLOR = 0.35f;
+
 // Filtro permanente: la camara y todo el procesamiento operan siempre en blanco y negro
 inline constexpr bool CAMARA_SIEMPRE_BLANCO_Y_NEGRO = true;
 
@@ -72,6 +80,11 @@ inline constexpr int64_t MS_RACK = 1200;
 // ~0.49-0.54: ahi conviene BOLICHEIA_PINO_BASE_MIN=0.45.
 inline constexpr double PINO_BASE_MIN = 0.39;
 
+// Contrasena de los atajos de teclado (R, ESC, C, Z, T, 0-9, ENTER, ESPACIO
+// y P). Se puede cambiar sin compilar con la variable de entorno
+// BOLICHEIA_CLAVE (en el .bat: set BOLICHEIA_CLAVE=...). Vacia = sin clave.
+inline constexpr const char* CLAVE_ATAJOS = "2026";
+
 // Jugadores que permite la interfaz de inicio
 inline constexpr int MIN_JUGADORES = 4;
 inline constexpr int MAX_JUGADORES = 8;
@@ -79,6 +92,10 @@ inline constexpr int MAX_JUGADORES = 8;
 // La ruta la define CMakeLists.txt para no depender del directorio de trabajo
 #ifndef BOLICHE_MODEL_PATH
 #define BOLICHE_MODEL_PATH "bolos.onnx"
+#endif
+
+#ifndef BOLICHE_PINOS_PATH
+#define BOLICHE_PINOS_PATH "pinos.onnx"
 #endif
 
 // Carpeta con las DLL de CUDA (cuBLAS / cuDNN) que necesita el Execution Provider

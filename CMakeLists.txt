@@ -13,6 +13,7 @@ include_directories(${OpenCV_INCLUDE_DIRS})
 # Ruta absoluta del modelo ONNX: evita que falle si el directorio de trabajo
 # del ejecutable no es la raíz del proyecto
 set(BOLICHE_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/bolos.onnx")
+set(BOLICHE_PINOS "${CMAKE_CURRENT_SOURCE_DIR}/pinos.onnx")
 
 # ONNX Runtime (con CUDA Execution Provider) para ejecutar el modelo en la GPU dedicada
 set(ORT_ROOT "C:/ort/onnxruntime/onnxruntime-win-x64-gpu_cuda12-1.31.0" CACHE PATH "ONNX Runtime root")
@@ -33,6 +34,7 @@ add_executable(Boliche_inteligente
         interfaz/interfaz.cpp
         interfaz/interfaz.h
         interfaz/aviso_pista.h
+        interfaz/clave_atajos.h
         interfaz/tablero.cpp
         interfaz/tablero.h
         interfaz/texto.h
@@ -56,6 +58,7 @@ target_include_directories(Boliche_inteligente PRIVATE
 
 target_compile_definitions(Boliche_inteligente PRIVATE
         BOLICHE_MODEL_PATH="${BOLICHE_MODEL}"
+        BOLICHE_PINOS_PATH="${BOLICHE_PINOS}"
         BOLICHE_CUDA_BIN_PATH="${CUDA_BIN_DIR}")
 
 # Enlazamos automáticamente todas las librerías

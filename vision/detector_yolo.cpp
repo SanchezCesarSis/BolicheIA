@@ -3,9 +3,11 @@
 #include "configuracion.h"
 
 #include <opencv2/dnn.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 
 #ifdef _WIN32
@@ -77,9 +79,18 @@ DetectorYolo::DetectorYolo(const std::string& rutaModelo, bool usarCuda)
     anchoEntrada_ = (int)inShape[3];
     formaTensor_ = {1, 3, altoEntrada_, anchoEntrada_};
 
+    // Clases segun la salida [1, 4+clases, anclas] (o [1, anclas, 4+clases]).
+    std::vector<int64_t> outShape =
+        sesion_->GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+    if (outShape.size() >= 3) {
+        const int64_t a = outShape[1], b = outShape[2];
+        clases_ = (int)((a > 0 && a < b) ? a - 4 : b - 4);
+    }
+    if (clases_ <= 0) clases_ = CLASES;
+
     std::cout << "Modelo: " << rutaModelo << " | entrada " << nombreEntrada_
               << " [1,3," << altoEntrada_ << "," << anchoEntrada_ << "] | salida "
-              << nombreSalida_ << std::endl;
+              << nombreSalida_ << " | clases " << clases_ << std::endl;
 }
 
 std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int anchoOriginal,
@@ -155,5 +166,70 @@ std::vector<Deteccion> DetectorYolo::detectar(const cv::Mat& frameEntrada, int a
         }
     }
 
+    return detecciones;
+}
+
+std::vector<Deteccion> DetectorYolo::detectarPinosColor(const cv::Mat& frameColor, float umbral) {
+    std::vector<Deteccion> detecciones;
+    if (!sesion_ || frameColor.empty()) return detecciones;
+
+    // Letterbox: se reduce sin deformar y se rellena con gris 114.
+    const double esc = std::min(anchoEntrada_ / (double)frameColor.cols,
+                                altoEntrada_ / (double)frameColor.rows);
+    const int w = std::max(1, (int)std::lround(frameColor.cols * esc));
+    const int h = std::max(1, (int)std::lround(frameColor.rows * esc));
+    const int padX = (anchoEntrada_ - w) / 2;
+    const int padY = (altoEntrada_ - h) / 2;
+    lienzo_.create(altoEntrada_, anchoEntrada_, CV_8UC3);
+    lienzo_.setTo(cv::Scalar(114, 114, 114));
+    cv::resize(frameColor, lienzo_(cv::Rect(padX, padY, w, h)), cv::Size(w, h), 0, 0,
+               cv::INTER_LINEAR);
+
+    cv::dnn::blobFromImage(lienzo_, blob_, 1.0 / 255.0, cv::Size(anchoEntrada_, altoEntrada_),
+                           cv::Scalar(), true, false);
+    Ort::Value tensorEntrada = Ort::Value::CreateTensor<float>(
+        memoria_, blob_.ptr<float>(), (size_t)blob_.total(), formaTensor_.data(),
+        formaTensor_.size());
+    const char* nombresEntrada[] = {nombreEntrada_.c_str()};
+    const char* nombresSalida[] = {nombreSalida_.c_str()};
+
+    auto t0 = std::chrono::high_resolution_clock::now();
+    std::vector<Ort::Value> salida = sesion_->Run(
+        Ort::RunOptions{nullptr}, nombresEntrada, &tensorEntrada, 1, nombresSalida, 1);
+    auto t1 = std::chrono::high_resolution_clock::now();
+    ultimoMs_ = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    if (salida.empty() || !salida[0].IsTensor()) return detecciones;
+
+    std::vector<int64_t> forma = salida[0].GetTensorTypeAndShapeInfo().GetShape();
+    if (forma.size() < 3) return detecciones;
+    const float* data = salida[0].GetTensorData<float>();
+    const int canales = 4 + clases_;
+    const bool canalPrimero = (forma[1] == canales);
+    const int numAnclas = canalPrimero ? (int)forma[2] : (int)forma[1];
+    auto valor = [&](int canal, int ancla) -> float {
+        return canalPrimero ? data[canal * numAnclas + ancla] : data[ancla * canales + canal];
+    };
+
+    std::vector<cv::Rect> cajas;
+    std::vector<float> confianzas;
+    for (int i = 0; i < numAnclas; ++i) {
+        // Modelo de una clase: canal 4. Si tuviera mas, la mejor.
+        float conf = 0.0f;
+        for (int c = 0; c < clases_; ++c) conf = std::max(conf, valor(4 + c, i));
+        if (conf < umbral) continue;
+        const float cx = (valor(0, i) - padX) / (float)esc;
+        const float cy = (valor(1, i) - padY) / (float)esc;
+        const float bw = valor(2, i) / (float)esc;
+        const float bh = valor(3, i) / (float)esc;
+        cv::Rect r((int)(cx - bw / 2), (int)(cy - bh / 2), (int)bw, (int)bh);
+        r &= cv::Rect(0, 0, frameColor.cols, frameColor.rows);
+        if (r.empty()) continue;
+        cajas.push_back(r);
+        confianzas.push_back(conf);
+    }
+    if (cajas.empty()) return detecciones;
+    std::vector<int> idx;
+    cv::dnn::NMSBoxes(cajas, confianzas, umbral, NMS_THRESHOLD, idx);
+    for (int k : idx) detecciones.push_back({cajas[k], confianzas[k], 1});
     return detecciones;
 }

@@ -57,6 +57,9 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
 | `Z` | **Repetir tiro:** borra el último tiro registrado (p. ej. un 0 fantasma) y el turno vuelve a ese jugador y tiro. Se puede pulsar varias veces para borrar más tiros hacia atrás |
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
+| `P` | **Pausa:** congela la visión (no cuenta ni registra tiros) y muestra "JUEGO EN PAUSA". `P` otra vez reanuda; al reanudar la visión empieza de cero con lo que espera el marcador |
+
+**Contraseña de los atajos.** Todas las teclas de la tabla piden contraseña para que ningún jugador las use: la primera pulsación abre `CLAVE: ____` en la banda morada; se teclea la clave y `Enter` (`Esc` cancela, `Retroceso` borra). Si es correcta se ejecuta la tecla pulsada y el teclado queda abierto 20 s (cada tecla renueva el tiempo), así se puede encadenar p. ej. `C` y el valor, o `R` `R`. Con 3 claves incorrectas el teclado se bloquea 30 s. La clave es `CLAVE_ATAJOS` en `configuracion.h` (**2026** por defecto) o la variable `BOLICHEIA_CLAVE` en el `.bat`, que tiene prioridad; vacía = sin clave.
 
 ### Desplegar en otra PC (empaquetar.bat)
 
@@ -813,6 +816,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 10/12/2026 | **hilo-final-version-pendiente.** Diagrama de pinos numerado como la placa del foso (7 8 9 10 / 4 5 6 / 2 3 / 1; en pie rojo con número blanco). Tecla `P` de pausa. Contraseña para todos los atajos (`ClaveAtajos`, `interfaz/clave_atajos.h`). Segundo modelo `pinos.onnx` (exportado de "noboa noboa.pt": YOLOv8n de 1 clase entrenado a color) para los pinos con el cuadro a color; `bolos.onnx` sigue dando bola y barra. `BOLICHEIA_PINOS_COLOR=0` vuelve a `bolos.onnx` para todo. |
 | 08/12/2026 | **interfaz-pro.** Los 10 sin bola: la barra manda y el tiro vale 0 con los pinos arriba o montados, respaldo a los 7 s sin barra (§4.13f). Pantalla completa: STRIKE/SPARE, REVISANDO TIRO, doble R/ESC y diagrama de pinos con la orientación del jugador. |
 | 05/12/2026 (c) | **Boliche-2, traído a version-de-pruebas-3.** Canaleta sin bola vista: el ciclo de la barra sin caída registra 0; un barrido sin tiro ya no cuenta como caída; cierre con 1 detección de barra en el 2.º tiro (§4.13d). |
 | 05/12/2026 (b) | **version-de-pruebas-3.** Tablero rediseñado: logo y reloj, franja de aviso con frame/tiro, fila en turno destacada, puesto por total, diagrama de pinos que aprende las posiciones; nombres solo letras, máx. 10 (§4.13e). |

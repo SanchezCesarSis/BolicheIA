@@ -2,6 +2,7 @@
 
 #include "configuracion.h"
 #include "interfaz/aviso_pista.h"
+#include "interfaz/clave_atajos.h"
 #include "interfaz/interfaz.h"
 #include "interfaz/tablero.h"
 #include "marcador.h"
@@ -26,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -420,6 +422,42 @@ void procesarVideo() {
                                            : std::string(BOLICHE_MODEL_PATH);
     std::cout << "Modelo: " << rutaModelo << std::endl;
     DetectorYolo detector(rutaModelo, true);
+
+    // Segundo modelo solo de pinos con la camara A COLOR (pinos.onnx, ver
+    // configuracion.h). Si no esta, los pinos siguen saliendo de bolos.onnx.
+    std::unique_ptr<DetectorYolo> detectorPinos;
+    float umbralPinoColor = UMBRAL_PINO_COLOR;
+    {
+        const char* usar = std::getenv("BOLICHEIA_PINOS_COLOR");
+        const bool desactivado = usar && std::string(usar) == "0";
+        // Junto al .exe (version desplegada) o en la carpeta del proyecto.
+        const std::string rutaPinos = std::ifstream("pinos.onnx").good()
+                                          ? std::string("pinos.onnx")
+                                          : std::string(BOLICHE_PINOS_PATH);
+        if (!desactivado && std::ifstream(rutaPinos).good()) {
+            try {
+                detectorPinos = std::make_unique<DetectorYolo>(rutaPinos, true);
+                if (detectorPinos->clases() != 1) {
+                    std::cout << "AVISO: pinos.onnx tiene " << detectorPinos->clases()
+                              << " clases (se esperaba 1). Se ignora." << std::endl;
+                    detectorPinos.reset();
+                }
+            } catch (const std::exception& e) {
+                std::cout << "AVISO: no se pudo cargar pinos.onnx (" << e.what()
+                          << "). Los pinos salen de bolos.onnx." << std::endl;
+                detectorPinos.reset();
+            }
+        }
+        if (const char* u = std::getenv("BOLICHEIA_UMBRAL_PINO_COLOR")) {
+            const float v = (float)std::atof(u);
+            if (v > 0.0f && v < 1.0f) umbralPinoColor = v;
+        }
+        std::cout << "Pinos: "
+                  << (detectorPinos ? "modelo a color pinos.onnx (umbral " +
+                                          std::to_string(umbralPinoColor) + ")"
+                                    : std::string("bolos.onnx"))
+                  << std::endl;
+    }
     const int ANCHO = detector.anchoEntrada();
     const int ALTO = detector.altoEntrada();
 
@@ -525,6 +563,19 @@ void procesarVideo() {
     // R y ESC se confirman con una segunda pulsacion dentro de 3 s.
     ConfirmacionTecla confirmacion;
     std::string textoConfirmacion;
+    // Todos los atajos piden contrasena (ver clave_atajos.h).
+    ClaveAtajos claveAtajos(ClaveAtajos::claveConfigurada(CLAVE_ATAJOS));
+    // Pausa del juego (tecla P): la vision no cuenta ni registra nada.
+    bool pausaJuego = false;
+    // Lee una tecla y la pasa por la contrasena.
+    auto leerTecla = [&](int ms) {
+        const int t = claveAtajos.filtrar(ventanas.esperarTecla(ms), ahoraMs());
+        if (!claveAtajos.mensaje().empty()) {
+            alertaHUD = claveAtajos.mensaje();
+            std::cout << alertaHUD << std::endl;
+        }
+        return t;
+    };
 
     auto mostrarResultado = [&]() {
         int pinos = -1;
@@ -538,6 +589,18 @@ void procesarVideo() {
         if (!textoConfirmacion.empty() && !confirmacion.activa(ahora)) {
             if (alertaHUD == textoConfirmacion) alertaHUD.clear();
             textoConfirmacion.clear();
+        }
+        if (claveAtajos.pidiendo()) {
+            AvisoPista a;
+            a.estado = AvisoPista::CONFIRMAR;
+            a.texto = claveAtajos.texto();
+            return a;
+        }
+        if (pausaJuego && textoConfirmacion.empty()) {
+            AvisoPista a;
+            a.estado = AvisoPista::CONFIRMAR;
+            a.texto = "JUEGO EN PAUSA  -  P para continuar";
+            return a;
         }
         return componerAviso(avisoPista, textoConfirmacion,
                              ahora < resultadoHastaMs ? &resultadoTiro : nullptr,
@@ -585,6 +648,7 @@ void procesarVideo() {
     cv::Mat frame;
     cv::Mat frameReducida;
     cv::Mat frameIA;
+    cv::Mat frameColor;   // copia a color para pinos.onnx (antes del filtro B/N)
     std::vector<Deteccion> detecciones;
 
     while (!salir) {
@@ -593,7 +657,7 @@ void procesarVideo() {
             ventanas.mostrarTablero(juego, pinosEnPie, ultimoTiro, avisoEnPantalla(ahoraMs()));
             ventanas.mostrarAvisoCamara();
 
-            const int t = ventanas.esperarTecla(200);
+            const int t = leerTecla(200);
             if (t == 27) {
                 if (confirmarTecla(t)) { salir = true; break; }
             } else if (t >= 0) {
@@ -640,6 +704,12 @@ void procesarVideo() {
             luzAzulPista = (b > 1.12 * std::max(1.0, rg)) && (b - rg > 6.0);
         }
 
+        // pinos.onnx trabaja con el cuadro a color: se guarda antes del B/N.
+        if (detectorPinos) {
+            if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) frame.copyTo(frameColor);
+            else frameColor = frame;
+        }
+
         // Filtro permanente: la camara trabaja siempre en blanco y negro
         if (CAMARA_SIEMPRE_BLANCO_Y_NEGRO) {
             cv::cvtColor(frame, frame, cv::COLOR_BGR2GRAY);
@@ -647,7 +717,15 @@ void procesarVideo() {
         }
 
         contador_cuadros++;
-        const bool procesar_IA = (contador_cuadros % PROCESAR_CADA_N_CUADROS == 0);
+        // En pausa no se detecta nada: la camara se sigue mostrando, pero ni
+        // el seguimiento ni el marcador reciben cuadros.
+        const bool procesar_IA =
+            !pausaJuego && (contador_cuadros % PROCESAR_CADA_N_CUADROS == 0);
+        if (pausaJuego) {
+            hayBola = false;
+            hayBarra = false;
+            barraDetectada = cv::Rect();
+        }
 
         const int width = frame.cols;
         const int height = frame.rows;
@@ -668,7 +746,17 @@ void procesarVideo() {
 
             // Ejecutar la deteccion en la GPU
             detecciones = detector.detectar(frameIA, width, height, luzAzul);
-            const double ms_ia = detector.ultimoMs();
+            double ms_ia = detector.ultimoMs();
+            if (detectorPinos) {
+                // Los pinos de bolos.onnx (B/N) se cambian por los del modelo a color.
+                detecciones.erase(std::remove_if(detecciones.begin(), detecciones.end(),
+                                                 [](const Deteccion& d) { return d.clase == 1; }),
+                                  detecciones.end());
+                const std::vector<Deteccion> pinosColor =
+                    detectorPinos->detectarPinosColor(frameColor, umbralPinoColor);
+                detecciones.insert(detecciones.end(), pinosColor.begin(), pinosColor.end());
+                ms_ia += detectorPinos->ultimoMs();
+            }
             ms_ia_promedio = (ms_ia_promedio == 0.0) ? ms_ia
                                                       : (ms_ia_promedio * 0.9 + ms_ia * 0.1);
 
@@ -1038,7 +1126,7 @@ void procesarVideo() {
             ventanas.traerTableroAlFrente();
         }
 
-        const int tecla = ventanas.esperarTecla(1);
+        const int tecla = leerTecla(1);
 
         // ----------------------------------------------------------
         // Modo correccion (tecla C): la siguiente tecla es el valor nuevo
@@ -1091,7 +1179,20 @@ void procesarVideo() {
 
         if (tecla == 27) { salir = true; break; } // ESC (confirmado) para salir
 
-        if (tecla == 'c' || tecla == 'C') {
+        if (tecla == 'p' || tecla == 'P') {
+            pausaJuego = !pausaJuego;
+            if (!pausaJuego) {
+                // Al reanudar la vision empieza de cero con lo que espera el
+                // marcador: lo que paso en la pista durante la pausa no cuenta.
+                seguimiento.tiroManual(ahoraMs(), juego.pinosEnPieEsperados());
+                verificador.cancelar();
+                revisandoTiro = false;
+                alertaHUD = "Juego reanudado";
+            } else {
+                alertaHUD = "Juego en pausa";
+            }
+            std::cout << alertaHUD << std::endl;
+        } else if (tecla == 'c' || tecla == 'C') {
             if (juego.hayUltimoTiro()) {
                 modoCorreccion = true;
                 correccionDesdeMs = ahoraMs();
@@ -1155,6 +1256,7 @@ void procesarVideo() {
             resultadoHastaMs = 0;
             revisandoTiro = false;
             pausaMaquina = false;
+            pausaJuego = false;
             ultimoTiro = -1;
             alertaHUD.clear();
             std::cout << "Partida reiniciada" << std::endl;

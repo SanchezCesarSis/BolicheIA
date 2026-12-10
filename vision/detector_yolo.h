@@ -20,6 +20,15 @@ public:
     std::vector<Deteccion> detectar(const cv::Mat& frameEntrada, int anchoOriginal,
                                     int altoOriginal, bool luzAzul);
 
+    // Modelo de UNA sola clase (solo pinos, p. ej. pinos.onnx): recibe el
+    // cuadro A COLOR completo, lo encaja sin deformar (letterbox gris 114,
+    // como lo entrena Ultralytics) y devuelve las cajas como clase 1 (Bolo)
+    // en coordenadas del cuadro.
+    std::vector<Deteccion> detectarPinosColor(const cv::Mat& frameColor, float umbral);
+
+    // Clases que da el modelo (3 en bolos.onnx, 1 en un modelo solo de pinos).
+    int clases() const { return clases_; }
+
     int anchoEntrada() const { return anchoEntrada_; }
     int altoEntrada() const { return altoEntrada_; }
     const std::string& dispositivo() const { return dispositivo_; }
@@ -38,6 +47,8 @@ private:
     std::string nombreSalida_;
     std::vector<int64_t> formaTensor_;
     cv::Mat blob_;
+    cv::Mat lienzo_;
+    int clases_ = 0;
     int anchoEntrada_ = 0;
     int altoEntrada_ = 0;
     double ultimoMs_ = 0.0;
