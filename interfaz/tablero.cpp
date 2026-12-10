@@ -466,7 +466,7 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
     // derecha del pie: punto de color + texto pequeno y apagado.
     if (d.modoLuz >= 0) {
         const bool azul = d.modoLuz == 1;
-        const std::string t = azul ? "LUZ AZUL - COLOR" : "LUZ BLANCA - B/N";
+        const std::string t = azul ? "LUZ AZUL" : "LUZ BLANCA";
         const double e = escalaQueCabe(t, F_NORMAL, px(220), px(16));
         const int yInd = pie.y + pie.height - px(16);
         const int w = textoEn(lienzo, t, pie.x + pie.width - px(14), yInd, F_NORMAL, e,

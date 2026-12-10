@@ -1243,8 +1243,8 @@ void procesarVideo() {
             // La imagen cambia (color <-> B/N): el detector de barra por
             // movimiento empieza de cero para no ver un "destello".
             detectorBarra.reiniciar();
-            alertaHUD = luzAzulModo ? "Luz AZUL: camara a color + franjas rojas"
-                                    : "Luz BLANCA: camara en blanco y negro";
+            alertaHUD = luzAzulModo ? "LUZ AZUL"
+                                    : "LUZ BLANCA";
             std::cout << alertaHUD << std::endl;
         } else if (tecla == 'p' || tecla == 'P') {
             pausaJuego = !pausaJuego;

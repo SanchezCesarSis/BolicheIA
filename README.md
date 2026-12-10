@@ -57,7 +57,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
 | `Z` | **Repetir tiro:** borra el último tiro registrado (p. ej. un 0 fantasma) y el turno vuelve a ese jugador y tiro. Se puede pulsar varias veces para borrar más tiros hacia atrás |
 | `C` + `0`–`9`/`T` | Corregir el **último tiro registrado** (ver §4.12). `ESC` cancela la corrección sin cerrar la app; se cancela sola a los 10 s |
-| `L` | **Luz de la pista:** cambia entre luz AZUL (cámara a color, pinos de `pinos.onnx` + franjas rojas del cuello) y luz BLANCA (cámara en B/N, igual que la versión estable). Se recuerda en `luz_pista.txt` junto al .exe; `BOLICHEIA_LUZ=azul|blanca` manda. El tablero lo muestra abajo a la derecha (punto azul/blanco) |
+| `L` | **Luz de la pista:** cambia entre luz AZUL (cámara a color, pinos de `pinos.onnx` + franjas rojas del cuello) y luz BLANCA (cámara en B/N, igual que la versión estable). Se recuerda en `luz_pista.txt` junto al .exe; `BOLICHEIA_LUZ=azul|blanca` manda. El tablero lo muestra abajo a la derecha (punto y "LUZ AZUL" o "LUZ BLANCA") |
 | `Ctrl`+`K` (o `Shift`+`K`) | **Cambiar la contraseña** sin tocar código: pide la clave actual, luego la nueva dos veces (mínimo 4 caracteres, `Esc` cancela). Se guarda en `clave_atajos.txt` junto al .exe y vale desde ese momento |
 | `P` | **Pausa:** congela la visión (no cuenta ni registra tiros) y muestra "JUEGO EN PAUSA". `P` otra vez reanuda; al reanudar la visión empieza de cero con lo que espera el marcador |
 

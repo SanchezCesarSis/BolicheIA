@@ -498,7 +498,7 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     std::string infoIA = "IA: " + std::to_string(estado.msIA) + " ms (" +
                          std::to_string((int)(1000.0 / std::max(0.01, estado.msIA))) +
                          " FPS) | " + dispositivo;
-    infoIA += estado.camaraBN ? " | LUZ BLANCA (B/N)" : " | LUZ AZUL (color)";
+    infoIA += estado.camaraBN ? " | LUZ BLANCA" : " | LUZ AZUL";
     if (realceVista) infoIA += " | luz azul: vista realzada";
 
     cv::Rect franja(0, 0, ANCHO_CAMARA, estado.alerta.empty() ? 304 : 348);
