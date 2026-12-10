@@ -95,7 +95,9 @@ inline constexpr double PINO_BASE_MIN = 0.39;
 inline constexpr const char* CLAVE_ATAJOS = "2026";
 
 // Jugadores que permite la interfaz de inicio
-inline constexpr int MIN_JUGADORES = 4;
+inline constexpr int MIN_JUGADORES = 1;
+// ESC en la configuracion (modo prueba) arranca con estos jugadores.
+inline constexpr int JUGADORES_POR_DEFECTO = 4;
 inline constexpr int MAX_JUGADORES = 8;
 
 // La ruta la define CMakeLists.txt para no depender del directorio de trabajo

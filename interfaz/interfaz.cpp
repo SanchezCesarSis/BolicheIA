@@ -158,7 +158,7 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
     std::vector<std::string> nombres;
     std::string texto, error, nombreTemporal;
     int paso = 0;             // 0 = cantidad de jugadores, 1..N = nombre del jugador
-    int cantidad = MIN_JUGADORES;
+    int cantidad = JUGADORES_POR_DEFECTO;
     bool confirmando = false; // el nombre escrito esta esperando confirmacion
 
     while (true) {
@@ -211,10 +211,10 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
         int tecla = cv::waitKey(30);
         if (tecla == 27) {                    // ESC: cancelar
             cv::destroyWindow(VENTANA_CFG);
-            std::cout << "Configuracion cancelada: " << MIN_JUGADORES
+            std::cout << "Configuracion cancelada: " << JUGADORES_POR_DEFECTO
                       << " jugadores por defecto." << std::endl;
             std::vector<std::string> porDefecto;
-            for (int i = 1; i <= MIN_JUGADORES; ++i)
+            for (int i = 1; i <= JUGADORES_POR_DEFECTO; ++i)
                 porDefecto.push_back("Jugador " + std::to_string(i));
             return porDefecto;
         }
@@ -336,11 +336,12 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
                    reparto.monitorCamara.y + 48);
 
     lienzoCam_ = cv::Mat(ALTO_CAMARA, ANCHO_CAMARA, CV_8UC3, cv::Scalar(18, 18, 22));
-    ajustarEscala(MIN_JUGADORES);
+    ajustarEscala(JUGADORES_POR_DEFECTO);
 }
 
 void VentanasJuego::ajustarEscala(int filasMarcador) {
-    filasMarcador_ = std::max(MIN_JUGADORES, filasMarcador);
+    // Con 1-3 jugadores el marcador clasico conserva el tamano de 4 filas.
+    filasMarcador_ = std::max(JUGADORES_POR_DEFECTO, filasMarcador);
 
     // El marcador se escala para que quepa completo segun la cantidad de
     // jugadores (una fila por jugador) y quede centrado en la pantalla.

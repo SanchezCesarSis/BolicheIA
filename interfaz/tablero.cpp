@@ -307,14 +307,26 @@ void dibujarTablero(cv::Mat& lienzo, const BowlingGame& juego, const DatosTabler
 
     // ---------------- Tabla ----------------
     const int yTabla = franja.y + franja.height + px(16);
-    const cv::Rect tabla(m, yTabla, W - 2 * m, pie.y - yTabla);
+    cv::Rect tabla(m, yTabla, W - 2 * m, pie.y - yTabla);
     const auto& js = juego.jugadores();
     const int nFilas = std::max(1, (int)js.size());
     const int actual = juego.juegoTerminado() ? -1 : juego.indiceJugadorActual();
     const int altoEnc = px(60);
     const double pesoActual = 1.4;
     const double totalPeso = nFilas + ((actual >= 0) ? pesoActual - 1.0 : 0.0);
-    const double altoUnidad = (tabla.height - altoEnc) / totalPeso;
+    double altoUnidad = (tabla.height - altoEnc) / totalPeso;
+    // Con 1-3 jugadores las filas no crecen mas que con 4: la tabla se
+    // achica y queda centrada en el espacio libre.
+    {
+        const double pesoCuatro = 4 + ((actual >= 0) ? pesoActual - 1.0 : 0.0);
+        const double maxUnidad = (tabla.height - altoEnc) / pesoCuatro;
+        if (altoUnidad > maxUnidad) {
+            altoUnidad = maxUnidad;
+            const int altoNuevo = altoEnc + (int)std::lround(altoUnidad * totalPeso);
+            tabla.y += (tabla.height - altoNuevo) / 2;
+            tabla.height = altoNuevo;
+        }
+    }
 
     const int anchoNom = (int)std::lround(tabla.width * 0.16);
     const int anchoTot = (int)std::lround(tabla.width * 0.10);

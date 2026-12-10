@@ -919,6 +919,24 @@ void pruebasMarcador() {
                       g.jugadorActual().nombre);
     }
 
+    // Un solo jugador por la vision (registrarPuntos + barra): el turno
+    // vuelve al mismo jugador y la partida termina en el frame 10.
+    {
+        BowlingGame g({"SOLO"});
+        std::string m;
+        bool ok = true;
+        for (int f = 0; f < 10 && ok; ++f) {
+            ok = registrarPuntos(g, 7, m);
+            g.confirmarCambioTurno();
+            ok = ok && registrarPuntos(g, 2, m);
+            g.confirmarCambioTurno();
+        }
+        comprobar(ok && g.juegoTerminado() && g.jugadores()[0].total() == 90,
+                  "1 jugador: 10 frames de 7-2 por vision = 90 y fin",
+                  "total " + std::to_string(g.jugadores()[0].total()) +
+                      (g.juegoTerminado() ? " terminado" : " SIN terminar"));
+    }
+
     // Tecla imposible: se rechaza en vez de ajustarla.
     {
         BowlingGame g({"A"});
