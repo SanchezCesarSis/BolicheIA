@@ -21,6 +21,49 @@ namespace {
 
 constexpr int MAX_LETRAS_NOMBRE = 10;
 
+// La ventana de la camara vive siempre al fondo (detras del tablero, la
+// configuracion y cualquier otra ventana). Si alguien la activa con un clic,
+// vuelve al fondo en el siguiente refresco.
+void camaraAlFondo() {
+#ifdef _WIN32
+    HWND h = FindWindowW(nullptr, L"Camara - Boliche IA");
+    if (h)
+        SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
+}
+
+// Ventana de configuracion enlazada al tablero mientras esta abierta: queda
+// como ventana "hija" del tablero (siempre encima de el), el tablero no
+// acepta clics y la configuracion recupera el foco si lo pierde.
+struct EnlaceConfiguracion {
+#ifdef _WIN32
+    HWND cfg = nullptr;
+    HWND tab = nullptr;
+    EnlaceConfiguracion() {
+        cfg = FindWindowW(nullptr, L"Configuracion - Boliche IA");
+        tab = FindWindowW(nullptr, L"Tablero - Boliche IA");
+        if (cfg && tab) {
+            SetWindowLongPtrW(cfg, GWLP_HWNDPARENT, (LONG_PTR)tab);
+            EnableWindow(tab, FALSE);
+        }
+        mantener();
+    }
+    // Llamar en cada vuelta del ciclo de configuracion.
+    void mantener() const {
+        if (!cfg) return;
+        SetWindowPos(cfg, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        if (GetForegroundWindow() != cfg) SetForegroundWindow(cfg);
+    }
+    ~EnlaceConfiguracion() {
+        if (tab) EnableWindow(tab, TRUE);
+        if (cfg) SetWindowPos(cfg, HWND_NOTOPMOST, 0, 0, 0, 0,
+                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+#else
+    void mantener() const {}
+#endif
+};
+
 // Letra aceptada en un nombre (solo A-Z / a-z), o 0 si no es una letra.
 char letraDeNombre(int tecla) {
     if ((tecla >= 'a' && tecla <= 'z') || (tecla >= 'A' && tecla <= 'Z')) return (char)tecla;
@@ -149,11 +192,10 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
     // Centrada en el monitor donde aparece
     cv::moveWindow(VENTANA_CFG, monitor.x + (monitor.width - ANCHO_CONFIG) / 2,
                    monitor.y + (monitor.height - ALTO_CONFIG) / 2);
-#ifdef _WIN32
-    // Se trae al frente una sola vez para que el usuario pueda escribir
-    HWND hCfg = FindWindowW(nullptr, L"Configuracion - Boliche IA");
-    if (hCfg) SetForegroundWindow(hCfg);
-#endif
+    // Enlazada al tablero y con prioridad mientras este abierta; la camara
+    // se queda al fondo.
+    camaraAlFondo();
+    const EnlaceConfiguracion enlace;
 
     std::vector<std::string> nombres;
     std::string texto, error, nombreTemporal;
@@ -207,6 +249,7 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
                     TEXTO_SUAVE, 1, cv::LINE_AA);
 
         cv::imshow(VENTANA_CFG, lienzo);
+        enlace.mantener();
 
         int tecla = cv::waitKey(30);
         if (tecla == 27) {                    // ESC: cancelar
@@ -336,6 +379,7 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
                    reparto.monitorCamara.y + 48);
 
     lienzoCam_ = cv::Mat(ALTO_CAMARA, ANCHO_CAMARA, CV_8UC3, cv::Scalar(18, 18, 22));
+    camaraAlFondo();
     ajustarEscala(JUGADORES_POR_DEFECTO);
 }
 
@@ -630,6 +674,9 @@ void VentanasJuego::mostrarCamara(const cv::Mat& frame,
     // Aviso esperar/tirar: en la camara siempre como banda inferior.
     dibujarAviso(lienzoCam_, estado.aviso, false);
     cv::imshow(ventanaCamara_, lienzoCam_);
+    // Cada ~0.5 s se devuelve al fondo (por si alguien la activo).
+    static int refrescos = 0;
+    if (++refrescos % 15 == 0) camaraAlFondo();
 }
 
 void VentanasJuego::mostrarAvisoCamara() {
@@ -640,6 +687,7 @@ void VentanasJuego::mostrarAvisoCamara() {
     cv::putText(aviso, "Reconectando...", cv::Point(40, 260),
                 cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(255, 255, 255), 1);
     cv::imshow(ventanaCamara_, aviso);
+    camaraAlFondo();
 }
 
 void VentanasJuego::traerTableroAlFrente() const {

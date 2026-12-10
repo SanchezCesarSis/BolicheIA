@@ -401,11 +401,11 @@ void procesarVideo() {
     ventanas.esperarTecla(1);
 
     // ------------------------------------------------------------------
-    // Preguntas de inicio en la interfaz: cantidad de jugadores (de 4 a 8)
+    // Preguntas de inicio en la interfaz: cantidad de jugadores (de 1 a 8)
     // y el nombre de cada uno.
     // ------------------------------------------------------------------
     const std::vector<std::string> nombres =
-        pedirConfiguracionInterfaz(reparto.monitorCamara);
+        pedirConfiguracionInterfaz(reparto.monitorTablero);   // centrada sobre el tablero
     juego = BowlingGame(nombres);
     ventanas.ajustarEscala((int)nombres.size());
 
