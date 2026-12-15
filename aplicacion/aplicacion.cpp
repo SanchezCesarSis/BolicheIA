@@ -521,9 +521,12 @@ void procesarVideo() {
     // Preguntas de inicio en la interfaz: cantidad de jugadores (de 1 a 8)
     // y el nombre de cada uno.
     // ------------------------------------------------------------------
-    const std::vector<std::string> nombres = pedirConfiguracionInterfaz(
-        pista::varias() && !reparto.zonaPista.empty() ? reparto.zonaPista
-                                                      : reparto.monitorTablero);
+    // Zona donde se centra la configuracion (con 2 pistas, la mitad de esta).
+    const cv::Rect zonaConfiguracion = pista::varias() && !reparto.zonaPista.empty()
+                                           ? reparto.zonaPista
+                                           : reparto.monitorTablero;
+    // No es const: R puede reiniciar con jugadores nuevos.
+    std::vector<std::string> nombres = pedirConfiguracionInterfaz(zonaConfiguracion);
     juego = BowlingGame(nombres);
     ventanas.ajustarEscala((int)nombres.size());
 
@@ -713,6 +716,9 @@ void procesarVideo() {
     // Tecla N: escribir el nombre nuevo de la pista. Tecla V: menu de camaras.
     pista::EntradaNombre entradaNombre;
     bool menuCamara = false;
+    // Tecla R: pregunta si la partida nueva es con jugadores nuevos.
+    bool preguntaReinicio = false;
+    int64_t preguntaReinicioDesdeMs = 0;
     int64_t menuCamaraDesdeMs = 0;
     // Lee una tecla y la pasa por la contrasena.
     auto leerTecla = [&](int ms) {
@@ -724,7 +730,7 @@ void procesarVideo() {
         }
         // Escribiendo el nombre de la pista o eligiendo camara: ya se dio la
         // clave, las teclas van directo.
-        if (entradaNombre.activa() || menuCamara) return cruda;
+        if (entradaNombre.activa() || menuCamara || preguntaReinicio) return cruda;
         const int t = claveAtajos.filtrar(cruda, ahoraMs());
         if (!claveAtajos.mensaje().empty()) {
             alertaHUD = claveAtajos.mensaje();
@@ -752,6 +758,12 @@ void procesarVideo() {
             // Con 2 pistas se ve en cual se esta tecleando la clave.
             a.texto = (pista::varias() ? nombrePista + ":  " : std::string()) +
                       claveAtajos.texto();
+            return a;
+        }
+        if (preguntaReinicio) {
+            AvisoPista a;
+            a.estado = AvisoPista::CONFIRMAR;
+            a.texto = "REINICIAR: NUEVOS JUGADORES?   S = si   N = no (mismos)   ESC = cancelar";
             return a;
         }
         if (entradaNombre.activa()) {
@@ -856,8 +868,62 @@ void procesarVideo() {
         verificador.cancelar();
         std::cout << alertaHUD << std::endl;
     };
-    // Atiende N / V y lo que se teclea dentro de ellas. true = tecla usada.
+    // Partida nueva (tecla R). nuevosJugadores = se vuelve a abrir la
+    // configuracion de partida (cantidad y nombres) antes de empezar.
+    auto reiniciarPartida = [&](bool nuevosJugadores) {
+        if (nuevosJugadores) {
+            nombres = pedirConfiguracionInterfaz(zonaConfiguracion);
+            juego = BowlingGame(nombres);
+            ventanas.ajustarEscala((int)nombres.size());
+            ventanas.traerTableroAlFrente();
+        } else {
+            juego.reiniciar(nombres);
+        }
+        seguimiento.reiniciar();
+        ignorarPinosHastaMs = 0;
+        cache.limpiar();
+        // Partida nueva: tambien se olvidan los pinos validados, la
+        // imagen anterior del detector de barra y la ultima bola.
+        validador = ValidadorPinos();
+        detectorBarra.reiniciar();
+        ultimaBolaAppMs = -1000000;
+        pinosEnPie = 0;
+        pinosValidadosPrevios = -1;
+        barraPrevia = false;
+        bolaPrevia = false;
+        cuadrosBolaEnPausa = 0;
+        avisoBolaEnPausa = false;
+        verificador.cancelar();
+        pausaPrevia = false;
+        modoCorreccion = false;
+        calculadorAviso.reiniciar();
+        avisoPista = AvisoPista();
+        resultadoHastaMs = 0;
+        revisandoTiro = false;
+        pausaMaquina = false;
+        pausaJuego = false;
+        ultimoTiro = -1;
+        alertaHUD.clear();
+        std::cout << "Partida reiniciada" << std::endl;
+    };
+    // Atiende R (pregunta), N / V y lo que se teclea dentro de ellas.
+    // true = tecla usada.
     auto atenderTeclaPista = [&](int t) -> bool {
+        if (preguntaReinicio) {
+            if (t == 's' || t == 'S') {
+                preguntaReinicio = false;
+                reiniciarPartida(true);
+                alertaHUD = "Partida nueva con jugadores nuevos";
+            } else if (t == 'n' || t == 'N') {
+                preguntaReinicio = false;
+                reiniciarPartida(false);
+                alertaHUD = "Partida reiniciada con los mismos jugadores";
+            } else if (t == 27 || (t < 0 && ahoraMs() - preguntaReinicioDesdeMs > 20000)) {
+                preguntaReinicio = false;
+                alertaHUD = "Reinicio cancelado";
+            }
+            return true;
+        }
         if (entradaNombre.activa()) {
             const int r = entradaNombre.procesar(t);
             if (r == 1) {
@@ -1563,33 +1629,10 @@ void procesarVideo() {
             alertaHUD = mensaje;
             std::cout << mensaje << std::endl;
         } else if (tecla == 'r' || tecla == 'R') {
-            juego.reiniciar(nombres);
-            seguimiento.reiniciar();
-            ignorarPinosHastaMs = 0;
-            cache.limpiar();
-            // Partida nueva: tambien se olvidan los pinos validados, la
-            // imagen anterior del detector de barra y la ultima bola.
-            validador = ValidadorPinos();
-            detectorBarra.reiniciar();
-            ultimaBolaAppMs = -1000000;
-            pinosEnPie = 0;
-            pinosValidadosPrevios = -1;
-            barraPrevia = false;
-            bolaPrevia = false;
-            cuadrosBolaEnPausa = 0;
-            avisoBolaEnPausa = false;
-            verificador.cancelar();
-            pausaPrevia = false;
-            modoCorreccion = false;
-            calculadorAviso.reiniciar();
-            avisoPista = AvisoPista();
-            resultadoHastaMs = 0;
-            revisandoTiro = false;
-            pausaMaquina = false;
-            pausaJuego = false;
-            ultimoTiro = -1;
-            alertaHUD.clear();
-            std::cout << "Partida reiniciada" << std::endl;
+            // Antes de reiniciar se pregunta si es con jugadores nuevos
+            // (S = configuracion de partida otra vez, N = mismos jugadores).
+            preguntaReinicio = true;
+            preguntaReinicioDesdeMs = ahoraMs();
         } else if (tecla == 13 || tecla == ' ') {
             if (juego.cambioTurnoPendiente()) {
                 juego.confirmarCambioTurno();

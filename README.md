@@ -51,7 +51,7 @@ archivo de video. Los videos se usan solo en el harness de validación externo.
 | Tecla | Acción |
 |---|---|
 | `ESC` `ESC` | Salir (doble pulsación en 3 s; la primera solo avisa) |
-| `R` `R` | Reiniciar la partida con los mismos jugadores (doble pulsación en 3 s) |
+| `R` | **Reiniciar la partida.** Tras la clave pregunta en la banda morada "NUEVOS JUGADORES?": `S` vuelve a abrir la configuración de partida (cantidad y nombres) y empieza con esos jugadores; `N` reinicia con los mismos jugadores; `Esc` (o 20 s sin respuesta) cancela y la partida sigue. Sin clave configurada, `R` pide doble pulsación antes de la pregunta |
 | `Enter` / `Espacio` | Confirmar manualmente un cambio de tiro pendiente |
 | `T` | Registrar un strike manual (10 pinos) |
 | `0`–`9` | Registrar manualmente los pinos caídos en el tiro actual |
@@ -345,7 +345,7 @@ frame con el valor nuevo (`BowlingGame::corregirUltimoTiro`) y se ajusta el turn
 falso 10 → 9 devuelve el turno al mismo jugador para su segundo tiro; 7 → 10 cierra el frame y
 pasa al siguiente. También se actualizan el cache del primer tiro y el tope de la visión.
 
-`R` reinicia la partida y además limpia el validador de pinos, el detector de barra, la
+`R` pregunta si la partida nueva es con jugadores nuevos (`S` abre otra vez la configuración, `N` mismos jugadores) y reinicia la partida; además limpia el validador de pinos, el detector de barra, la
 última bola y los avisos.
 
 ### 4.13 Tiro sin bola detectada (Boliche-2)
@@ -833,6 +833,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 15/12/2026 | **version-cesar.** `R` pregunta "NUEVOS JUGADORES?": `S` = configuración de partida otra vez (cantidad y nombres), `N` = mismos jugadores, `Esc` cancela. |
 | 10/12/2026 (g) | **version-cesar.** Dos pistas en una PC con un solo monitor (§2 "Dos pistas"): la Pista 1 abre la Pista 2, tableros a media pantalla, `Tab` cambia la pista activa (marco verde + TECLADO), cada pista con su propia configuración, archivos por pista y clave compartida. Atajos nuevos con clave: `N` renombra la pista y `V` elige la cámara (`interfaz/pista.h`). |
 | 10/12/2026 (f) | **hilo-final-version-pendiente.** El tablero ya no abre en fullscreen: abre maximizado en modo ventana (con barra de título) en su monitor. `TABLERO_FULLSCREEN=true` vuelve al fullscreen. |
 | 10/12/2026 (e) | **hilo-final-version-pendiente.** Ventanas (Windows): la cámara se queda siempre al fondo (vuelve sola si alguien la activa). La configuración se centra sobre el tablero y queda enlazada a él (ventana propiedad del tablero, siempre encima, el tablero no acepta clics y la configuración recupera el foco) hasta que termina. |
