@@ -60,6 +60,24 @@ bool activarPista(int n) {
 #endif
 }
 
+// Icono del programa (recursos/boliche.rc, id 1) en la barra de titulo y la
+// barra de tareas de una ventana de OpenCV.
+void ponerIcono(const std::string& titulo) {
+#ifdef _WIN32
+    HWND h = ventanaPorTitulo(titulo);
+    if (!h) return;
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    HICON grande = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                     GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0);
+    HICON chico = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+    if (grande) SendMessageW(h, WM_SETICON, ICON_BIG, (LPARAM)grande);
+    if (chico) SendMessageW(h, WM_SETICON, ICON_SMALL, (LPARAM)chico);
+#else
+    (void)titulo;
+#endif
+}
+
 void camaraAlFondo() {
 #ifdef _WIN32
     HWND h = ventanaPorTitulo(pista::titulo("Camara"));
@@ -261,6 +279,7 @@ std::vector<std::string> pedirConfiguracionInterfaz(const cv::Rect& monitor) {
                    monitor.y + (monitor.height - altoVentana) / 2);
     // Enlazada al tablero y con prioridad mientras este abierta; la camara
     // se queda al fondo.
+    ponerIcono(VENTANA_CFG);
     camaraAlFondo();
     const EnlaceConfiguracion enlace;
 
@@ -497,6 +516,8 @@ void VentanasJuego::crear(const RepartoPantallas& reparto) {
     cv::moveWindow(ventanaCamara_, zonaCam.x + 24, zonaCam.y + 48);
 
     lienzoCam_ = cv::Mat(ALTO_CAMARA, ANCHO_CAMARA, CV_8UC3, cv::Scalar(18, 18, 22));
+    ponerIcono(ventanaTablero_);
+    ponerIcono(ventanaCamara_);
     camaraAlFondo();
     ajustarEscala(JUGADORES_POR_DEFECTO);
 }

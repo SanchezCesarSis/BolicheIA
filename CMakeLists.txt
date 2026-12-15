@@ -54,6 +54,12 @@ add_executable(Boliche_inteligente
         vision/validador_pinos.h
         vision/verificador_acomodo.h)
 
+# Icono del .exe (recursos/boliche.ico): lo compila el compilador de recursos
+# de Windows (rc.exe con MSVC, windres con MinGW).
+if(WIN32)
+    target_sources(Boliche_inteligente PRIVATE recursos/boliche.rc)
+endif()
+
 target_include_directories(Boliche_inteligente PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${ORT_ROOT}/include")

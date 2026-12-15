@@ -1,0 +1,3 @@
+// Icono del ejecutable (Explorador, accesos directos y barra de tareas).
+// El id 1 tambien lo usa interfaz.cpp para el icono de las ventanas.
+1 ICON "boliche.ico"

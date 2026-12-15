@@ -833,6 +833,7 @@ validación con videos (§8.7).
 
 | Fecha | Cambio |
 |---|---|
+| 15/12/2026 (b) | **version-cesar.** Ícono del programa (`recursos/boliche.ico`, pino con franjas rojas y bola lima sobre el azul del tablero): va dentro del .exe con `recursos/boliche.rc` (solo Windows) y en las ventanas de tablero, cámara y configuración. `recursos/icono_256.png` es la versión en imagen. |
 | 15/12/2026 | **version-cesar.** `R` pregunta "NUEVOS JUGADORES?": `S` = configuración de partida otra vez (cantidad y nombres), `N` = mismos jugadores, `Esc` cancela. |
 | 10/12/2026 (g) | **version-cesar.** Dos pistas en una PC con un solo monitor (§2 "Dos pistas"): la Pista 1 abre la Pista 2, tableros a media pantalla, `Tab` cambia la pista activa (marco verde + TECLADO), cada pista con su propia configuración, archivos por pista y clave compartida. Atajos nuevos con clave: `N` renombra la pista y `V` elige la cámara (`interfaz/pista.h`). |
 | 10/12/2026 (f) | **hilo-final-version-pendiente.** El tablero ya no abre en fullscreen: abre maximizado en modo ventana (con barra de título) en su monitor. `TABLERO_FULLSCREEN=true` vuelve al fullscreen. |
